@@ -1,0 +1,15 @@
+[package]
+name = "chromomap"
+version = "2.0.0"
+edition = "2021"
+description = "染色体图谱绘制器（Rust 重写版）"
+
+[profile.release]
+opt-level = 2
+lto = true
+codegen-units = 1
+strip = true
+
+[dependencies]
+tiny_http = "0.12"
+rust-embed = "8"

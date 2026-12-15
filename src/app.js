@@ -267,125 +267,61 @@
     zoom: 1,
     auto: true,
     theme: 'modern',
+    demo: 'arabidopsis',
     lastResult: null,
     dirty: false
   };
 
   // ============================================================ 示例数据
-  var DEMO_ARA_CHROMS = 'Chr1\t30427671\nChr2\t19698289\nChr3\t23459830\nChr4\t18585056\nChr5\t26975502';
-  var DEMO_ARA_GENES = [
-    'AT1G06180.1 1889408 1891158 Chr1', 'AT1G08810.1 2819065 2820395 Chr1',
-    'AT1G09540.1 3086159 3087912 Chr1 red', 'AT1G09770.1 3161841 3165360 Chr1 red',
-    'AT1G14350.2 4907953 4911080 Chr1', 'AT1G16490.1 5629655 5630995 Chr1',
-    'AT1G17950.1 6177617 6179289 Chr1 red', 'AT1G18570.1 6389411 6391267 Chr1',
-    'AT1G22640.1 8006195 8007428 Chr1', 'AT1G25340.1 8885081 8886398 Chr1 red',
-    'AT1G26780.1 9271029 9272128 Chr1 red', 'AT1G34670.1 12709128 12710423 Chr1',
-    'AT1G35515.1 13077926 13080265 Chr1', 'AT1G48000.1 17704179 17706460 Chr1',
-    'AT1G56160.1 21022384 21023587 Chr1', 'AT1G57560.1 21316828 21318064 Chr1',
-    'AT1G63910.1 23719783 23721774 Chr1', 'AT1G66230.1 24677154 24678415 Chr1 red',
-    'AT1G68320.1 25603842 25605096 Chr1', 'AT1G69560.1 26157755 26159094 Chr1',
-    'AT1G71030.1 26795123 26796364 Chr1', 'AT1G74080.1 27855699 27857534 Chr1',
-    'AT1G74430.1 27975179 27977434 Chr1', 'AT1G79180.1 29786495 29787802 Chr1',
-    'AT2G02820.1 804890 807139 Chr2', 'AT2G16720.1 7255529 7256580 Chr2',
-    'AT2G23290.1 9904787 9905920 Chr2', 'AT2G25230.1 10747211 10748467 Chr2 red',
-    'AT2G26950.1 11500721 11502136 Chr2 red', 'AT2G31180.1 13286721 13288176 Chr2',
-    'AT2G32460.1 13782208 13784471 Chr2', 'AT2G36890.1 15485779 15487277 Chr2',
-    'AT2G37630.1 15781615 15783433 Chr2', 'AT2G39880.1 16647945 16649479 Chr2',
-    'AT2G40970.1 17097550 17098695 Chr2', 'AT2G47190.1 19376202 19377531 Chr2',
-    'AT2G47460.1 19476337 19479478 Chr2',
-    'AT3G01530.1 210119 211804 Chr3', 'AT3G02940.1 661873 664006 Chr3',
-    'AT3G06490.1 2003393 2006624 Chr3', 'AT3G08500.1 2576794 2578246 Chr3',
-    'AT3G09230.1 2833398 2835338 Chr3 red', 'AT3G09370.1 2879366 2882267 Chr3',
-    'AT3G11440.1 3602093 3605104 Chr3', 'AT3G12720.1 4043310 4044609 Chr3 red',
-    'AT3G13540.1 4420173 4421701 Chr3', 'AT3G13890.1 4576744 4578027 Chr3',
-    'AT3G18100.1 6200578 6204583 Chr3 red', 'AT3G23250.1 8309209 8310826 Chr3',
-    'AT3G24310.1 8811131 8812364 Chr3', 'AT3G27785.1 10288603 10290934 Chr3',
-    'AT3G27810.1 10307421 10310308 Chr3', 'AT3G28910.1 10911157 10913190 Chr3',
-    'AT3G30210.1 11838363 11840502 Chr3', 'AT3G46130.1 16945433 16946376 Chr3',
-    'AT3G47600.1 17539338 17541230 Chr3', 'AT3G48920.1 18139392 18140561 Chr3',
-    'AT3G49690.1 18427735 18429201 Chr3', 'AT3G53200.1 19718282 19719462 Chr3',
-    'AT3G55730.1 20681904 20684053 Chr3', 'AT3G61250.1 22671002 22672738 Chr3',
-    'AT3G62610.1 23154758 23156585 Chr3',
-    'AT4G00540.1 234597 237582 Chr4 red', 'AT4G01060.1 460531 461074 Chr4',
-    'AT4G01680.1 716004 717579 Chr4 red', 'AT4G05100.1 2618454 2619887 Chr4',
-    'AT4G09460.1 5992966 5994258 Chr4', 'AT4G12350.1 7324912 7326636 Chr4 red',
-    'AT4G13480.1 7836675 7837684 Chr4', 'AT4G17785.1 9881635 9883432 Chr4',
-    'AT4G18770.1 10311030 10313104 Chr4', 'AT4G21440.1 11418246 11419760 Chr4',
-    'AT4G22680.1 11922340 11924216 Chr4', 'AT4G25560.1 13052555 13053618 Chr4',
-    'AT4G26930.1 13527770 13529172 Chr4', 'AT4G28110.1 13968029 13969384 Chr4',
-    'AT4G32730.1 15790345 15794252 Chr4', 'AT4G33450.1 16095392 16096610 Chr4',
-    'AT4G34990.1 16661329 16662367 Chr4', 'AT4G37260.1 17540490 17541799 Chr4',
-    'AT4G37780.1 17758243 17759557 Chr4', 'AT4G38620.1 18053551 18054999 Chr4',
-    'AT5G02320.1 483123 486434 Chr5', 'AT5G06100.1 1837914 1839997 Chr5',
-    'AT5G07690.1 2446764 2448543 Chr5', 'AT5G10280.1 3232569 3234210 Chr5',
-    'AT5G11050.1 3502092 3503834 Chr5 red', 'AT5G11510.1 3679808 3684877 Chr5 red',
-    'AT5G12870.1 4062724 4064992 Chr5', 'AT5G14340.1 4623367 4624847 Chr5 red',
-    'AT5G14750.1 4763452 4764738 Chr5', 'AT5G16600.1 5438291 5440245 Chr5',
-    'AT5G17800.1 5877189 5879331 Chr5', 'AT5G23000.1 7696135 7697927 Chr5',
-    'AT5G26660.1 9331573 9333174 Chr5', 'AT5G35550.1 13726743 13727860 Chr5',
-    'AT5G39700.1 15893761 15894424 Chr5', 'AT5G40330.1 16127725 16129655 Chr5',
-    'AT5G49330.1 19998952 20001378 Chr5', 'AT5G52260.1 21220165 21221288 Chr5',
-    'AT5G54230.1 22016250 22017933 Chr5', 'AT5G56110.1 22719191 22720664 Chr5',
-    'AT5G58850.1 23763945 23765441 Chr5', 'AT5G60890.1 24494691 24496351 Chr5',
-    'AT5G62320.1 25028716 25029933 Chr5', 'AT5G65230.1 26068290 26069652 Chr5',
-    'AT5G67300.1 26854022 26856006 Chr5'
-  ].join('\n');
-
-  // 示例区段：演示“片段代换 / 缺失 / 插入”等事件的标注效果
-  var DEMO_SEGMENTS = [
-    '# 染色体  起始位置  终止位置  颜色  标注文字  样式',
-    'Chr1	12000000	18000000	#ef4444	片段代换	实心',
-    'Chr2	5000000	9000000	#3b82f6	缺失	斜线',
-    'Chr3	15000000	15200000	#10b981	插入	实心',
-    'Chr4	8000000	12000000	#f59e0b	易位	横纹',
-    'Chr5	20000000	21000000	#8b5cf6	倒位	点状'
-  ].join('\n');
-
-  // 示例着丝点：拟南芥 5 条染色体的着丝点位置
-  var DEMO_CENTROMERES = [
-    '# 染色体  起始位置  终止位置  标注文字',
-    'Chr1	14500000	15500000	CEN1',
-    'Chr2	3700000	4600000	CEN2',
-    'Chr3	13500000	14300000	CEN3',
-    'Chr4	3900000	4700000	CEN4',
-    'Chr5	11000000	11800000	CEN5'
-  ].join('\n');
-
-  function demoRice() {
-    var lens = [43270923, 35937250, 36413819, 35502674, 29958434, 31248787, 29697681, 28443022, 23012720, 23207287, 29021106, 27531856];
-    var chroms = lens.map(function (l, i) { return 'Chr' + (i + 1) + '\t' + l; }).join('\n');
-    var colors = ['', '', 'red', 'blue', '', 'red', '', 'green', '', 'red', '', ''];
-    var genes = [];
-    var seed = 20240607;
-    function rnd() { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; }
-    for (var c = 0; c < lens.length; c++) {
-      var n = 6 + Math.floor(rnd() * 5);
-      for (var i = 0; i < n; i++) {
-        var s = Math.floor(rnd() * (lens[c] - 60000)) + 10000;
-        var len = 800 + Math.floor(rnd() * 50000);
-        genes.push('Os' + String(c + 1).padStart(2, '0') + 'g' + String(1000 + i * 37 + c * 7) + '\t' + s + '\t' + (s + len) + '\tChr' + (c + 1) + '\t' + colors[(i + c) % colors.length]);
-      }
+  // 数据来源（详见 README「示例数据来源」）：
+  //   拟南芥：TAIR10 长度 + Ensembl Plants r63/Araport11 基因坐标；着丝点为 TAIR10 文献中点。
+  //   水稻：IRGSP-1.0 长度 + Ensembl Plants r63/RAP-DB 基因坐标；着丝点取 RGAP 公布的伪分子位置。
+  //   人类：GRCh38 长度 + Ensembl 基因坐标；着丝点取 UCSC hg38 centromere models 的并集区间。
+  //   区段标注均为演示用占位，不代表真实变异。
+  function demoRows(rows) { return rows.map(function (r) { return r.join('\t'); }).join('\n'); }
+  var DEMO_ARA_CHROMS = demoRows([["Chr1",30427671],["Chr2",19698289],["Chr3",23459830],["Chr4",18585056],["Chr5",26975502]]);
+  var DEMO_ARA_GENES = demoRows([["FT",24331373,24333999,"Chr1","#dc2626"],["AP1",25982294,25986349,"Chr1","#dc2626"],["GI",8061751,8067790,"Chr1",""],["GAI",5148982,5151415,"Chr1",""],["PIN1",27659673,27663253,"Chr1",""],["WUS",7808871,7810811,"Chr2",""],["SVP",9579647,9583901,"Chr2",""],["CLF",9955092,9960386,"Chr2",""],["CLV3",11664978,11665797,"Chr2",""],["EIN3",7260429,7263384,"Chr3",""],["AP3",20119140,20121314,"Chr3","#dc2626"],["FRI",268901,271503,"Chr4",""],["AG",10382856,10388539,"Chr4",""],["AP2",17400610,17403469,"Chr4",""],["BRI1",18324457,18328831,"Chr4",""],["TFL1",1024500,1025872,"Chr5",""],["FLC",3173382,3179448,"Chr5","#dc2626"],["CO",5170162,5173085,"Chr5",""],["PI",6828904,6831515,"Chr5",""],["LFY",24844248,24846989,"Chr5",""]]);
+  var DEMO_SEGMENTS = "# 以下区段为功能演示用占位，不代表真实变异事件\nChr1\t12000000\t18000000\t#ef4444\t片段代换\t实心\nChr2\t5000000\t9000000\t#3b82f6\t缺失\t斜线\nChr3\t15000000\t15200000\t#10b981\t插入\t实心\nChr4\t8000000\t12000000\t#f59e0b\t易位\t横纹\nChr5\t20000000\t21000000\t#8b5cf6\t倒位\t点状";
+  var DEMO_CENTROMERES = demoRows([["Chr1",15088987,"CEN1"],["Chr2",3608427,"CEN2"],["Chr3",13592000,"CEN3"],["Chr4",3956519,"CEN4"],["Chr5",11742755,"CEN5"]]);
+  var DEMO_DATA = {
+    arabidopsis: {
+      chroms: DEMO_ARA_CHROMS, genes: DEMO_ARA_GENES, segments: DEMO_SEGMENTS, centromeres: DEMO_CENTROMERES,
+      layout: { columns: 5, chrom_init_len: 300 }
+    },
+    rice: {
+      chroms: demoRows([["Chr1",43270923],["Chr2",35937250],["Chr3",36413819],["Chr4",35502694],["Chr5",29958434],["Chr6",31248787],["Chr7",29697621],["Chr8",28443022],["Chr9",23012720],["Chr10",23207287],["Chr11",29021106],["Chr12",27531856]]),
+      genes: demoRows([["Os01g0883800",38382385,38385469,"Chr1",""],["Os02g0247500",8350092,8351259,"Chr2",""],["Os02g0528200",19355790,19367127,"Chr2",""],["Os03g0285800",9847723,9850384,"Chr3",""],["Os04g0615000",31205267,31214632,"Chr4",""],["Os05g0129200",1707173,1709074,"Chr5",""],["Os06g0133000",1765622,1770653,"Chr6",""],["Os06g0265000",8758936,8765680,"Chr6","#dc2626"],["Os06g0275000",9336376,9338569,"Chr6","#dc2626"],["Os07g0261200",9152377,9155030,"Chr7","#dc2626"],["Os08g0174500",4332106,4334829,"Chr8",""],["Os08g0509600",25274541,25278696,"Chr8","#dc2626"],["Os09g0441900",16411151,16415851,"Chr9","#dc2626"],["Os10g0465700",17180759,17183189,"Chr10",""],["Os11g0587000",22221628,22231042,"Chr11",""],["Os12g0610200",25768808,25773052,"Chr12",""]]),
+      segments: "# 以下区段为功能演示用占位，不代表真实变异事件\nChr1\t20000000\t25000000\t#ef4444\t片段代换\t实心\nChr4\t5000000\t6000000\t#3b82f6\t缺失\t斜线\nChr8\t20000000\t21000000\t#10b981\t插入\t实心\nChr11\t8000000\t9500000\t#f59e0b\t倒位\t点状",
+      centromeres: demoRows([["Chr1",16700000,"CEN1"],["Chr2",13600000,"CEN2"],["Chr3",19400000,"CEN3"],["Chr4",9700000,"CEN4"],["Chr5",12400000,"CEN5"],["Chr6",15300000,"CEN6"],["Chr7",12100000,"CEN7"],["Chr8",12900000,"CEN8"],["Chr9",2800000,"CEN9"],["Chr10",8200000,"CEN10"],["Chr11",12000000,"CEN11"],["Chr12",11900000,"CEN12"]]),
+      layout: { columns: 4, chrom_init_len: 220 }
+    },
+    human: {
+      chroms: demoRows([["chr1",248956422],["chr2",242193529],["chr3",198295559],["chr4",190214555],["chr5",181538259],["chr6",170805979],["chr7",159345973],["chr8",145138636],["chr9",138394717],["chr10",133797422],["chr11",135086622],["chr12",133275309],["chr13",114364328],["chr14",107043718],["chr15",101991189],["chr16",90338345],["chr17",83257441],["chr18",80373285],["chr19",58617616],["chr20",64444167],["chr21",46709983],["chr22",50818468],["chrX",156040895],["chrY",57227415]]),
+      genes: demoRows([["DPYD",97077743,97995000,"chr1",""],["TTN",178525989,178830802,"chr2",""],["VHL",10141764,10153676,"chr3",""],["FGFR3",1793286,1808873,"chr4",""],["APC",112707452,112846239,"chr5","#dc2626"],["HFE",26087226,26098343,"chr6",""],["CFTR",117287120,117715971,"chr7",""],["MYC",127735434,127742951,"chr8",""],["ABO",133233278,133276024,"chr9",""],["PTEN",87862638,87971930,"chr10","#dc2626"],["HBB",5225464,5229395,"chr11",""],["PAH",102836889,102958410,"chr12",""],["BRCA2",32315086,32400268,"chr13","#dc2626"],["PSEN1",73136418,73223691,"chr14",""],["FBN1",48408016,48645791,"chr15",""],["HBA1",176660,177527,"chr16",""],["BRCA1",43044292,43170245,"chr17","#dc2626"],["NPC1",23506184,23586969,"chr18",""],["LDLR",11089418,11133830,"chr19",""],["JAG1",10637684,10674396,"chr20",""],["APP",25880535,26171128,"chr21",""],["COMT",19941371,19969975,"chr22",""],["DMD",31097677,33339609,"chrX",""],["SRY",2786855,2787682,"chrY",""]]),
+      segments: "# 以下区段为功能演示用占位，不代表真实变异事件\nchr1\t101000000\t103000000\t#ef4444\t片段代换\t实心\nchr7\t123000000\t125000000\t#3b82f6\t缺失\t斜线\nchr17\t45000000\t47000000\t#10b981\t插入\t实心\nchrX\t70000000\t75000000\t#8b5cf6\t倒位\t点状",
+      centromeres: demoRows([["chr1",122026459,124932724,"CEN1"],["chr2",92188145,94090557,"CEN2"],["chr3",90772458,93655574,"CEN3"],["chr4",49712061,51743951,"CEN4"],["chr5",46485900,50059807,"CEN5"],["chr6",58553888,59829934,"CEN6"],["chr7",58169653,61528020,"CEN7"],["chr8",44033744,45877265,"CEN8"],["chr9",43389635,45518558,"CEN9"],["chr10",39686682,41593521,"CEN10"],["chr11",51078348,54425074,"CEN11"],["chr12",34769407,37185252,"CEN12"],["chr13",16000000,18051248,"CEN13"],["chr14",16000000,18173523,"CEN14"],["chr15",17083673,19725254,"CEN15"],["chr16",36311158,38265669,"CEN16"],["chr17",22813679,26616164,"CEN17"],["chr18",15460899,20861206,"CEN18"],["chr19",24498980,27190874,"CEN19"],["chr20",26436232,30038348,"CEN20"],["chr21",10864560,12915808,"CEN21"],["chr22",12954788,15054318,"CEN22"],["chrX",58605579,62412542,"CENX"],["chrY",10316944,10544039,"CENY"]]),
+      layout: { columns: 6, chrom_init_len: 180 }
     }
-    return { chroms: chroms, genes: genes.join('\n') };
+  };
+
+  function loadDemo(d, key) {
+    if (!d) return;
+    state.demo = key || 'arabidopsis';
+    $('gene_info').value = d.genes; $('chrom_info').value = d.chroms;
+    $('gene_has_header').checked = false;
+    $('seg_info').value = d.segments; $('seg_has_header').checked = false;
+    $('cen_info').value = d.centromeres; $('cen_has_header').checked = false;
+    if (d.layout) {
+      state.params.columns = d.layout.columns;
+      state.params.chrom_init_len = d.layout.chrom_init_len;
+      syncAllParams();
+    }
+    draw(); fitZoom();
   }
 
-  function demoHuman() {
-    var lens = [248956422, 242193529, 198295559, 190214555, 181538259, 170805979, 159345973, 145138636, 138394717, 133797422, 135086622, 133275309];
-    var chroms = lens.map(function (l, i) { return 'chr' + (i + 1) + '\t' + l; }).join('\n');
-    var genes = [];
-    var seed = 987654321;
-    function rnd() { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; }
-    var colors = ['', '', 'red', '', 'blue', '', '', 'red', '', ''];
-    for (var c = 0; c < lens.length; c++) {
-      var n = 5 + Math.floor(rnd() * 4);
-      for (var i = 0; i < n; i++) {
-        var s = Math.floor(rnd() * (lens[c] - 200000)) + 50000;
-        var len = 2000 + Math.floor(rnd() * 120000);
-        genes.push('GENE' + (c + 1) + '-' + (i + 1) + '\t' + s + '\t' + (s + len) + '\tchr' + (c + 1) + '\t' + colors[(i + c) % colors.length]);
-      }
-    }
-    return { chroms: chroms, genes: genes.join('\n') };
-  }
+  function demoArabidopsis() { return DEMO_DATA.arabidopsis; }
+  function demoRice() { return DEMO_DATA.rice; }
+  function demoHuman() { return DEMO_DATA.human; }
 
   // ============================================================ 提示与弹窗
   var toastTimer = null;
@@ -957,7 +893,7 @@
       if (r.canceled) return;
       var wb = XLSX.utils.book_new();
       var geneRows = [['gene_id', 'gene_start', 'gene_end', 'chr_id', 'gene_color']]
-        .concat(DEMO_ARA_GENES.split('\n').slice(0, 12).map(function (l) {
+        .concat(DEMO_ARA_GENES.split('\n').filter(function (l) { return l.charAt(0) !== '#'; }).map(function (l) {
           var f = l.split(/\s+/); return [f[0], +f[1], +f[2], f[3], f[4] || ''];
         }));
       var chromRows = [['chr_id', 'chr_length']].concat(DEMO_ARA_CHROMS.split('\n').map(function (l) {
@@ -1306,7 +1242,7 @@
 
   function aboutHtml() {
     return t('about.title') + t('about.body') +
-      '<p style="color:#6b7280;font-size:12px">' + (i18nLang === 'en' ? 'Version ' : '版本 ') + (state.appVersion || '2.1.0') + '</p>';
+      '<p style="color:#6b7280;font-size:12px">' + (i18nLang === 'en' ? 'Version ' : '版本 ') + (state.appVersion || '2.1.1') + '</p>';
   }
 
   // ============================================================ 事件绑定
@@ -1387,16 +1323,16 @@
         else if (act === 'paste-segments') pasteInto('seg_info');
         else if (act === 'file-segments') importText('seg_info');
         else if (act === 'clear-segments') { $('seg_info').value = ''; draw(); }
-        else if (act === 'demo-segments') { $('seg_info').value = DEMO_SEGMENTS; $('seg_has_header').checked = false; draw(); }
+        else if (act === 'demo-segments') { $('seg_info').value = (DEMO_DATA[state.demo] || DEMO_DATA.arabidopsis).segments; $('seg_has_header').checked = false; draw(); }
         else if (act === 'paste-centromeres') pasteInto('cen_info');
         else if (act === 'file-centromeres') importText('cen_info');
         else if (act === 'clear-centromeres') { $('cen_info').value = ''; draw(); }
-        else if (act === 'demo-centromeres') { $('cen_info').value = DEMO_CENTROMERES; $('cen_has_header').checked = false; draw(); }
+        else if (act === 'demo-centromeres') { $('cen_info').value = (DEMO_DATA[state.demo] || DEMO_DATA.arabidopsis).centromeres; $('cen_has_header').checked = false; draw(); }
         else if (act === 'clear-genes') { $('gene_info').value = ''; draw(); }
         else if (act === 'clear-chroms') { $('chrom_info').value = ''; draw(); }
-        else if (act === 'demo-arabidopsis') { $('gene_info').value = DEMO_ARA_GENES; $('chrom_info').value = DEMO_ARA_CHROMS; $('gene_has_header').checked = false; draw(); fitZoom(); }
-        else if (act === 'demo-rice') { var r = demoRice(); $('gene_info').value = r.genes; $('chrom_info').value = r.chroms; $('gene_has_header').checked = false; draw(); fitZoom(); }
-        else if (act === 'demo-human') { var h = demoHuman(); $('gene_info').value = h.genes; $('chrom_info').value = h.chroms; $('gene_has_header').checked = false; draw(); fitZoom(); }
+        else if (act === 'demo-arabidopsis') { loadDemo(demoArabidopsis(), 'arabidopsis'); }
+        else if (act === 'demo-rice') { loadDemo(demoRice(), 'rice'); }
+        else if (act === 'demo-human') { loadDemo(demoHuman(), 'human'); }
       });
     });
 

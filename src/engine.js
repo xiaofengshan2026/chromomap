@@ -564,7 +564,11 @@
       var lab = (maxLen / scaleDiv * ti / tickCount).toFixed(num(P.scale_unit_float, 0));
       tickLabelW = Math.max(tickLabelW, textWidth(lab, sfs));
     }
-    var rulerArea = scaleOn ? rulerX + Math.max(rulerW, tickLabelW + 6) : 0;
+    if (String(P.scale_unit_show) === '1') tickLabelW = Math.max(tickLabelW, textWidth(P.scale_unit, sfs));
+    // 主刻度线最长为 rulerW*0.4（至少 6px）。刻度文字 + 主刻度线合起来构成刻度列；
+    // 左侧基因标签必须放在刻度列右侧，不能按“刻度尺到染色体 26px”的旧假设与刻度重叠。
+    var tickLenMax = Math.max(6, rulerW * 0.4);
+    var scalePrefixW = scaleOn ? tickLabelW + 6 + tickLenMax : 0;
 
     function chromPx(len) {
       var px = num(P.chrom_init_len, 300) * len / maxLen;
@@ -596,10 +600,14 @@
       var segArea = segW ? segW + segMargin + 8 : 0;
       var barW = num(P.chrom_init_width, 12);
       var padIn = 10;
-      var w = padIn + rulerArea + (leftLabelW ? leftLabelW + margin : 0) + barW + (rightLabelW ? rightLabelW + margin : 0) + segArea + padIn;
+      var leftLabelsW = leftLabelW ? leftLabelW + margin : 0;
+      var rulerGap = 0;
+      if (scaleOn) rulerGap = Math.max(rulerX, leftLabelW ? leftLabelsW + 8 : 0);
+      var leftBlockW = scaleOn ? scalePrefixW + rulerGap : leftLabelsW;
+      var w = padIn + leftBlockW + barW + (rightLabelW ? rightLabelW + margin : 0) + segArea + padIn;
       var titleH = String(P.title_show) !== '0' ? tfs * 1.7 : 4;
       var h = titleH + chromPx(c.length) + 12;
-      return { chr: c, genes: genes2, segs: segByChr[c.id], cens: cenByChr[c.id], w: w, h: h, barW: barW, titleH: titleH, leftLabelW: leftLabelW, rightLabelW: rightLabelW, segW: segW, segArea: segArea };
+      return { chr: c, genes: genes2, segs: segByChr[c.id], cens: cenByChr[c.id], w: w, h: h, barW: barW, titleH: titleH, leftLabelW: leftLabelW, leftLabelsW: leftLabelsW, leftBlockW: leftBlockW, rulerGap: rulerGap, rightLabelW: rightLabelW, segW: segW, segArea: segArea };
     });
 
     // 容器尺寸（auto_container 关闭时使用用户给定值）
@@ -724,7 +732,7 @@
       // 水平居中容器内容
       var contentW = L.w;
       var innerX = ox + Math.max(0, (cw - contentW) / 2);
-      var barX = innerX + 10 + rulerArea + (L.leftLabelW ? L.leftLabelW + margin : 0);
+      var barX = innerX + 10 + L.leftBlockW;
       var y0 = barTop, y1 = barTop + barLen;
 
       // 容器
@@ -739,7 +747,8 @@
 
       // 刻度尺
       if (scaleOn) {
-        var rx = barX - rulerX;
+        // 刻度尺固定在“刻度列”右侧；它与染色体之间的空间足够容纳左侧基因标签。
+        var rx = barX - L.rulerGap;
         g.push('<line x1="' + r2(rx) + '" y1="' + r2(y0) + '" x2="' + r2(rx) + '" y2="' + r2(y1) + '" stroke="' + esc(P.scale_color) + '" stroke-width="1"/>');
         for (var i = 0; i <= tickCount; i++) {
           var ty = y0 + barLen * i / tickCount;

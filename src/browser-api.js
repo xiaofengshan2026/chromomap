@@ -190,7 +190,7 @@
     },
 
     appInfo: function () {
-      return Promise.resolve({ version: '2.1.0', mode: 'browser', platform: navigator.platform });
+      return Promise.resolve({ version: '2.1.1', mode: 'browser', platform: navigator.platform });
     },
 
     openExternal: function (target) {

@@ -1,6 +1,6 @@
 # 染色体图谱绘制器（Chromomap）
 
-当前版本：2.1.0（全新界面 + JPG / TIFF 导出）
+当前版本：2.1.1（全新界面 + JPG / TIFF 导出）
 
 一个 Windows 软件，用来绘制基因在染色体上的位置图谱（物理图谱 / 遗传图谱），全中文界面，可一键切换英文。
 
@@ -100,6 +100,24 @@ Chr2  9000000  9200000  CEN2
 ```
 
 只给一个位置时按点状着丝点处理；给出起始和终止时按区间着丝点处理。第 3 列不是数字时会被当作标注文字。
+
+## 示例数据来源
+
+示例用于演示绘图功能；下表的染色体长度、基因坐标与着丝点位置已于 2026-12-15 联网核对。区段标注是功能演示占位，不代表真实变异事件。
+
+| 物种 | 参考版本 | 染色体 | 示例基因 | 着丝点处理 | 来源 |
+| --- | --- | --- | --- | --- | --- |
+| 拟南芥 | TAIR10 / Araport11 | 5（Chr1–Chr5） | 20 个常用基因符号（FT、FLC、AP1、AP3、AG 等） | TAIR10 文献着丝粒中点，点状显示 | [Ensembl Plants r63 GFF3](https://ftp.ensemblgenomes.ebi.ac.uk/pub/plants/current/gff3/arabidopsis_thaliana/Arabidopsis_thaliana.TAIR10.63.gff3.gz)；着丝粒中点取自 Picart-Picolo et al. 2020 (doi:10.1101/gr.261586.120) 补充材料 |
+| 水稻 | IRGSP-1.0 / RAP-DB | 12（Chr1–Chr12） | 16 个真实 RAP 位点（如 Os06g0265000=Hd3a、Os06g0275000=Hd1、Os06g0133000=Waxy） | RGAP 公布的着丝粒附近克隆位置，点状显示 | [Ensembl Plants r63 GFF3](https://ftp.ensemblgenomes.ebi.ac.uk/pub/plants/current/gff3/oryza_sativa/Oryza_sativa.IRGSP-1.0.63.chr.gff3.gz)；[RGAP 着丝粒信息](https://rice.uga.edu/annotation_pseudo_centromeres.shtml) |
+| 人类 | GRCh38 | 24（chr1–chr22、chrX、chrY） | 24 个 HGNC 官方符号（BRCA1、BRCA2、CFTR、DMD、SRY 等，每条染色体 1 个） | UCSC hg38 centromere models 汇总的着丝粒区间 | [Ensembl REST GRCh38](https://rest.ensembl.org/)；[UCSC hg38 chrom.sizes](https://hgdownload.soe.ucsc.edu/goldenPath/hg38/bigZips/hg38.chrom.sizes)；[UCSC hg38 centromeres](https://api.genome.ucsc.edu/getData/track?genome=hg38;track=centromeres) |
+
+说明：植物参考基因组的着丝粒边界在不同组装中不统一，因此示例用公开的着丝粒中点/附近位置以点状绘出；人类使用 GRCh38 centromere reference models 的起止区间。示例基因坐标采用数据库中的基因区段（1-based 闭区间）；切换示例时会同时更新基因、染色体长度、区段与着丝点四个输入框。
+
+### 当前示例规模
+
+- 拟南芥：5 条染色体、20 个基因、5 个区段示例、5 个着丝点（布局 5 列 × 1 行）
+- 水稻：12 条染色体、16 个基因、4 个区段示例、12 个着丝点
+- 人类：24 条染色体、24 个基因、4 个区段示例、24 个着丝点
 
 ## 许可证
 

@@ -1,7 +1,7 @@
 {
   "name": "chromomap-tests",
   "private": true,
-  "version": "2.1.0",
+  "version": "2.1.1",
   "description": "Regression tests for Chromomap (not shipped in the exe)",
   "scripts": {
     "test": "node --test --test-concurrency=1 engine.test.cjs app.test.cjs browser-api.test.cjs server.test.cjs e2e.test.cjs",

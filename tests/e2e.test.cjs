@@ -70,7 +70,7 @@ test('real browser end-to-end', { timeout: 180000, skip: (!chromium || !edge) ? 
       assert.ok(info.sw <= info.cw && info.sh <= info.ch, 'no phantom scrollbars after initial fit');
       assert.ok(!info.res.includes('xlsx.full.min.js'), 'Excel bundle must not block first paint');
       assert.ok(info.res.includes('favicon.svg'));
-      assert.match(info.stats, /<b>3<\/b> 列/);
+      assert.match(info.stats, /<b>5<\/b> 列/);
       assert.deepEqual(errors, []);
     } finally { await ctx.close(); }
   });
@@ -144,13 +144,15 @@ test('real browser end-to-end', { timeout: 180000, skip: (!chromium || !edge) ? 
       await page.click('[data-export="png"]');
       await page.waitForSelector('#raster-scale');
       assert.match(await page.textContent('#raster-size'), /^\d+ × \d+ px$/);
+      const pngSize = (await page.textContent('#raster-size')).match(/(\d+) × (\d+) px/).slice(1).map(Number);
       const [dp] = await Promise.all([page.waitForEvent('download', { timeout: 15000 }), page.click('#modal-ok')]);
       const pngPath = path.join(tmp, 'default.png'); await dp.saveAs(pngPath);
       const png = fs.readFileSync(pngPath);
       assert.equal(dp.suggestedFilename(), 'chromosome_map.png');
       assert.equal(png.slice(0, 8).toString('hex'), '89504e470d0a1a0a');
-      assert.ok(png.readUInt32BE(16) >= 2400);
-      assert.ok(png.readUInt32BE(20) > 1556);
+      assert.equal(png.readUInt32BE(16), pngSize[0]);
+      assert.equal(png.readUInt32BE(20), pngSize[1]);
+      assert.ok(pngSize[0] >= 2400);
       assert.ok(png.length > 100000);
       assert.match(await page.textContent('#toast'), /PNG 已保存/);
       assert.deepEqual(errors, []);
@@ -262,12 +264,12 @@ test('real browser end-to-end', { timeout: 180000, skip: (!chromium || !edge) ? 
       await page.click('#btn-import');
       const [fc] = await Promise.all([page.waitForEvent('filechooser'), page.click('[data-imp="xlsx"]')]);
       await fc.setFiles(tpl);
-      await page.waitForFunction(() => document.getElementById('gene-count').textContent.includes('12'), null, { timeout: 8000 });
+      await page.waitForFunction(() => document.getElementById('gene-count').textContent.includes('20'), null, { timeout: 8000 });
       await page.waitForTimeout(400);
       const res = await page.evaluate(() => ({ toast: document.getElementById('toast').textContent, warn: document.getElementById('warn-list').textContent, counts: [...document.querySelectorAll('.count')].map((e) => e.textContent) }));
       assert.match(res.toast, /已导入 4 个工作表/);
       assert.ok(!res.warn.includes('无法解析'), 'chrom header row should be auto-recognised');
-      assert.equal(res.counts[0], '12 个基因'); assert.equal(res.counts[1], '5 条染色体');
+      assert.equal(res.counts[0], '20 个基因'); assert.equal(res.counts[1], '5 条染色体');
       assert.deepEqual(errors, []);
     } finally { await ctx.close(); }
   });

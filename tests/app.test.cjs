@@ -22,8 +22,9 @@ test('initial demo renders and statistics values are bold', async () => {
     assert.equal(d.querySelectorAll('#canvas svg').length, 1);
     assert.equal(d.getElementById('warnings-card').hidden, true);
     const html = d.getElementById('stats').innerHTML;
-    assert.match(html, /布局 <b>3<\/b> 列 × <b>2<\/b> 行/);
-    assert.match(html, /画布 <b>1200<\/b> × <b>778<\/b> px/);
+    assert.match(html, /已绘制基因 <b>20<\/b>/);
+    assert.match(html, /布局 <b>5<\/b> 列 × <b>1<\/b> 行/);
+    assert.match(html, /画布 <b>1200<\/b> × <b>425<\/b> px/);
     assert.equal(d.querySelectorAll('.theme-card.active').length, 1);
     assert.equal(d.querySelector('#btn-lang .lbl').textContent, 'English');
     assert.equal(d.title, '染色体图谱绘制器');
@@ -213,7 +214,7 @@ test('project save and open round-trip preserves data, params, and theme', async
     d.getElementById('btn-project').click(); d.querySelector('[data-prj="save"]').click(); await flush(20);
     assert.ok(saved); const obj = JSON.parse(saved);
     assert.equal(obj.app, 'chromomap'); assert.equal(obj.theme, 'modern');
-    assert.match(obj.geneText, /AT1G06180\.1/); assert.equal(obj.params.title_font_size, 15);
+    assert.match(obj.geneText, /^FT\t24331373\t24333999\tChr1/m); assert.equal(obj.params.title_font_size, 15);
     // 改掉数据再打开刚保存的工程，应恢复原来的文本与参数。
     d.getElementById('gene_info').value = ''; d.getElementById('chrom_info').value = '';
     d.querySelector('.prow[data-key="title_font_size"] input').value = '30';
@@ -221,7 +222,7 @@ test('project save and open round-trip preserves data, params, and theme', async
     w.api.openDialog = () => Promise.resolve({ canceled: false, filePaths: ['roundtrip.cmp.json'] });
     w.api.readFile = () => Promise.resolve({ ok: true, data: saved });
     d.getElementById('btn-project').click(); d.querySelector('[data-prj="open"]').click(); await flush(50);
-    assert.match(d.getElementById('gene_info').value, /AT1G06180\.1/);
+    assert.match(d.getElementById('gene_info').value, /^FT\t24331373\t24333999\tChr1/m);
     assert.equal(d.querySelector('.prow[data-key="title_font_size"] input').value, '15');
     assert.equal(d.querySelector('.theme-card.active').dataset.theme, 'modern');
   });
@@ -236,6 +237,42 @@ test('PDF export passes the watermarked vector SVG and dimensions to the print a
     assert.ok(payload && payload.svg.includes('export-watermark'));
     assert.ok(payload.width > 0 && payload.height > 0); assert.equal(payload.filePath, 'map.pdf');
     assert.equal(d.getElementById('toast').textContent, w.eval("t('toast.pdfPrint')"));
+  });
+});
+
+
+test('Arabidopsis, rice, and human demos use verified species-specific data and reset all four inputs', async () => {
+  await withApp({ lang: 'zh' }, async (w) => {
+    const d = w.document;
+    const stats = () => d.getElementById('stats').textContent;
+    assert.match(d.getElementById('gene_info').value, /^FT\t24331373\t24333999\tChr1/m);
+    assert.match(d.getElementById('cen_info').value, /^Chr1\t15088987\tCEN1$/m);
+    assert.equal(d.getElementById('warnings-card').hidden, true);
+    d.querySelector('[data-act="demo-rice"]').click(); await flush(20);
+    assert.equal(d.getElementById('chrom_info').value.split('\n').length, 12);
+    assert.match(d.getElementById('chrom_info').value, /^Chr4\t35502694$/m);
+    assert.match(d.getElementById('chrom_info').value, /^Chr7\t29697621$/m);
+    assert.match(d.getElementById('gene_info').value, /^Os06g0265000\t8758936\t8765680\tChr6/m);
+    assert.match(d.getElementById('gene_info').value, /^Os01g0883800\t38382385\t38385469\tChr1/m);
+    assert.match(d.getElementById('cen_info').value, /^Chr1\t16700000\tCEN1$/m);
+    assert.equal(d.getElementById('cen_info').value.split('\n').length, 12);
+    assert.equal(d.getElementById('seg_info').value.split('\n').length, 5);
+    assert.equal(d.getElementById('warnings-card').hidden, true);
+    assert.match(stats(), /染色体 12/);
+    d.querySelector('[data-act="demo-human"]').click(); await flush(20);
+    assert.equal(d.getElementById('chrom_info').value.split('\n').length, 24);
+    assert.match(d.getElementById('chrom_info').value, /^chrX\t156040895$/m);
+    assert.match(d.getElementById('chrom_info').value, /^chrY\t57227415$/m);
+    assert.equal(d.getElementById('gene_info').value.split('\n').length, 24);
+    assert.match(d.getElementById('gene_info').value, /^BRCA1\t43044292\t43170245\tchr17/m);
+    assert.match(d.getElementById('cen_info').value, /^chr1\t122026459\t124932724\tCEN1$/m);
+    assert.equal(d.getElementById('cen_info').value.split('\n').length, 24);
+    assert.equal(d.getElementById('warnings-card').hidden, true);
+    assert.match(stats(), /染色体 24/);
+    d.querySelector('[data-act="demo-arabidopsis"]').click(); await flush(20);
+    assert.equal(d.getElementById('gene_info').value.split('\n').length, 20);
+    assert.equal(d.getElementById('chrom_info').value.split('\n').length, 5);
+    assert.equal(d.getElementById('warnings-card').hidden, true);
   });
 });
 

@@ -193,3 +193,17 @@ test('randomized valid parameter combinations stay finite and error-free', () =>
     assert.ok(!/NaN|undefined|Infinity/.test(r.svg), 'finite SVG at randomized case ' + t);
   }
 });
+
+test('ruler tick text never overlaps left-side gene labels', () => {
+  const genes = Array.from({ length: 6 }, (_, i) => mkGene('GENE_LEFT_' + i, 100 + i * 110, 150 + i * 110, 'C'));
+  const r = E.render({ chroms: [mkChrom('C', 1000)], genes, params: cleanParams({ gene_display_type: '2', scale_show: '1', scale_unit_show: '1', ruler_KeDu_num: 10 }) });
+  const doc = new JSDOM(r.svg, { contentType: 'image/svg+xml' }).window.document;
+  const texts = [...doc.querySelectorAll('text')];
+  const fs = 11;
+  const tickLike = texts.filter((t) => t.getAttribute('text-anchor') === 'end' && /^-?\d+(?:\.\d+)?$/.test(t.textContent) || t.textContent === 'Mb');
+  const geneLabels = texts.filter((t) => t.textContent.indexOf('GENE_LEFT_') === 0);
+  assert.equal(geneLabels.length, 6);
+  const tickRight = Math.max(...tickLike.map((t) => Number(t.getAttribute('x'))));
+  const geneLeft = Math.min(...geneLabels.map((t) => Number(t.getAttribute('x')) - E.textWidth(t.textContent, Number(t.getAttribute('font-size')) || fs)));
+  assert.ok(geneLeft >= tickRight + 4, 'gene labels must start clear of ruler tick text: ' + geneLeft + ' vs ' + tickRight);
+});

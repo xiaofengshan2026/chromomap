@@ -129,6 +129,7 @@
     posi_unit_show: '1',
     // 刻度尺
     scale_show: '1',
+    shared_ruler: '0',
     scale_unit: 'Mb',
     scale_unit_show: '1',
     ruler_width: 20,
@@ -148,7 +149,6 @@
     // 区段标注（用于标识代换、缺失、插入、易位等事件）
     show_segment: '1',
     segment_opacity: 0.85,
-    segment_border_width: 1,
     segment_label_show: '1',
     segment_label_font_size: 11,
     segment_label_color: '#111827',
@@ -170,7 +170,7 @@
 
   // 数值参数的合法范围（与界面控件的 min/max 一致；引擎自身再做一次防御式限制）
   var LIMITS = {
-    segment_opacity: [0, 1], segment_border_width: [0, 10],
+    segment_opacity: [0, 1],
     segment_label_font_size: [6, 40], segment_label_margin: [0, 120], segment_legend_font_size: [6, 40],
     centromere_waist: [0, 0.5], centromere_size: [0.2, 5], centromere_label_font_size: [6, 40],
     title_font_size: [6, 60], svg_width: [200, 20000], svg_height: [100, 20000],
@@ -195,7 +195,7 @@
   var BOOL_KEYS = [
     'title_show', 'auto_size', 'auto_container', 'show_gene_band', 'show_gene_dot', 'label_avoid',
     'show_segment', 'segment_label_show', 'show_segment_legend', 'show_centromere',
-    'centromere_label_show', 'posi_unit_show', 'scale_show', 'scale_unit_show'
+    'centromere_label_show', 'posi_unit_show', 'scale_show', 'scale_unit_show', 'shared_ruler'
   ];
   var hasOwn = Object.prototype.hasOwnProperty;
 
@@ -422,7 +422,6 @@
     var segFs = num(P.segment_label_font_size, 11);
     var segMargin = num(P.segment_label_margin, 10);
     var segOpacity = Math.max(0, Math.min(1, num(P.segment_opacity, 0.85)));
-    var segBorderW = num(P.segment_border_width, 1);
     var segLegendOn = segOn && String(P.show_segment_legend) !== '0';
     var legFs = num(P.segment_legend_font_size, 12);
 
@@ -618,6 +617,10 @@
 
     // 容器尺寸（auto_container 关闭时使用用户给定值）
     var autoC = String(P.auto_container) !== '0';
+    var pad = num(P.padding, 24);
+    var gapX = num(P.gap_x, 16), gapY = num(P.gap_y, 16);
+    var svgW = num(P.svg_width, 1200);
+    var sharedOn = String(P.shared_ruler) === '1';
     var cw = Math.max.apply(null, layout.map(function (l) { return l.w; }));
     var ch = Math.max.apply(null, layout.map(function (l) { return l.h; }));
     if (!autoC) {
@@ -625,10 +628,53 @@
       ch = num(P.svg_chrom_height, 420);
     }
     layout.forEach(function (l) {
-      if (!autoC && (l.w > cw + 1 || l.h > ch + 1)) {
-        warnings.push(tN('eng.containerOverflow', { v: l.chr.id }));
-      }
+      if (!autoC && (l.w > cw + 1 || l.h > ch + 1)) warnings.push(tN('eng.containerOverflow', { v: l.chr.id }));
     });
+
+    var cols = Math.round(num(P.columns, 0));
+    if (cols <= 0) cols = Math.max(1, Math.floor((svgW - pad * 2 + gapX) / (cw + gapX)));
+    cols = Math.max(1, Math.min(cols, layout.length));
+    var rows = Math.ceil(layout.length / cols);
+    var sharedGroups = null;
+    var gridCols = cols;
+
+    if (sharedOn) {
+      // “多条染色体共用一个刻度尺”：按列数分组，每组只绘一个刻度尺。
+      // 组内最长染色体 = chrom_init_len 像素，其余染色体按同一 bp/px 比例对齐。
+      sharedGroups = [];
+      var groupPad = 10;
+      var blockGap = Math.max(12, Math.min(gapX, 28));
+      for (var gs = 0; gs < layout.length; gs += cols) {
+        var members = layout.slice(gs, gs + cols);
+        var groupMax = 0;
+        members.forEach(function (l) { if (l.chr.length > groupMax) groupMax = l.chr.length; });
+        var gi = sharedGroups.length;
+        var grp = { index: gi, members: members, maxLen: groupMax };
+        var rulerXShared = groupPad + (scaleOn ? scalePrefixW : 0);
+        var firstGap = scaleOn ? Math.max(rulerX, members[0].leftLabelsW + 8) : members[0].leftLabelsW;
+        var cursor = rulerXShared + firstGap;
+        grp.rulerX = rulerXShared;
+        grp.rulerSpan = num(P.chrom_init_len, 300) * rulerRatio;
+        for (var mi = 0; mi < members.length; mi++) {
+          var lm = members[mi];
+          if (mi > 0) cursor += blockGap + lm.leftLabelsW;
+          var bx = cursor;
+          var bl = num(P.chrom_init_len, 300) * lm.chr.length / groupMax;
+          lm.shared = {
+            groupIndex: gi, first: mi === 0, barX: bx, barLen: bl,
+            rulerX: rulerXShared, rulerSpan: grp.rulerSpan, groupMax: groupMax
+          };
+          cursor = bx + lm.barW + (lm.rightLabelW ? lm.rightLabelW + margin : 0) + lm.segArea;
+        }
+        grp.width = cursor + groupPad;
+        grp.height = Math.max.apply(null, members.map(function (lm) { return lm.titleH; })) + num(P.chrom_init_len, 300) + 12;
+        sharedGroups.push(grp);
+      }
+      cw = Math.max.apply(null, sharedGroups.map(function (g2) { return g2.width; }));
+      ch = Math.max.apply(null, sharedGroups.map(function (g2) { return g2.height; }));
+      rows = sharedGroups.length;
+      gridCols = 1;
+    }
 
     // 导出水印：每条染色体下方各一条（只在导出时由调用方传入 watermark 才绘制，预览不显示）
     var wmText = input.watermark ? String(input.watermark.text || '') : '';
@@ -642,22 +688,19 @@
       wmLines = wrapText(wmText, Math.max(20, cw - 8), wmFs);
       wmLineH = Math.ceil(wmFs * 1.3);
       wmPerH = wmLines.length * wmLineH + 10;
-      layout.forEach(function (l) { l.h += wmPerH; });
-      ch = Math.max.apply(null, layout.map(function (l) { return l.h; }));
-      if (!autoC) ch = Math.max(ch, num(P.svg_chrom_height, 420) + wmPerH);
+      if (sharedOn) {
+        ch += wmPerH;
+        if (!autoC) ch = Math.max(ch, num(P.svg_chrom_height, 420) + wmPerH);
+      } else {
+        layout.forEach(function (l) { l.h += wmPerH; });
+        ch = Math.max.apply(null, layout.map(function (l) { return l.h; }));
+        if (!autoC) ch = Math.max(ch, num(P.svg_chrom_height, 420) + wmPerH);
+      }
     }
 
-    // 网格排布
-    var pad = num(P.padding, 24);
-    var gapX = num(P.gap_x, 16), gapY = num(P.gap_y, 16);
-    var svgW = num(P.svg_width, 1200);
-    var cols = Math.round(num(P.columns, 0));
-    if (cols <= 0) cols = Math.max(1, Math.floor((svgW - pad * 2 + gapX) / (cw + gapX)));
-    cols = Math.max(1, Math.min(cols, layout.length));
-    var rows = Math.ceil(layout.length / cols);
     var autoSize = String(P.auto_size) !== '0';
     var svgH = autoSize ? Math.max(120, pad * 2 + rows * ch + (rows - 1) * gapY) : num(P.svg_height, 800);
-    var usedW = pad * 2 + cols * cw + (cols - 1) * gapX;
+    var usedW = pad * 2 + gridCols * cw + (gridCols - 1) * gapX;
     if (usedW > svgW + 1 && autoSize) svgW = Math.ceil(usedW);
     if (!autoSize) {
       var contentH = pad * 2 + rows * ch + (rows - 1) * gapY;
@@ -728,44 +771,45 @@
     var borderColor = isNone(P.chrom_border_color) ? 'none' : P.chrom_border_color;
 
     layout.forEach(function (L, idx) {
-      var col = idx % cols, row = Math.floor(idx / cols);
+      var sharedItem = sharedOn ? L.shared : null;
+      var col = sharedOn ? 0 : idx % cols, row = sharedOn ? sharedItem.groupIndex : Math.floor(idx / cols);
       var ox = pad + col * (cw + gapX);
       var oy = pad + row * (ch + gapY);
       var g = [];
       var chr = L.chr;
-      var barLen = chromPx(chr.length);
+      var barLen = sharedOn ? sharedItem.barLen : chromPx(chr.length);
       var barTop = oy + L.titleH;
-      // 水平居中容器内容
+      // 独立刻度尺模式：水平居中容器内容；共享模式：使用组内统一坐标。
       var contentW = L.w;
       var innerX = ox + Math.max(0, (cw - contentW) / 2);
-      var barX = innerX + 10 + L.leftBlockW;
+      var barX = sharedOn ? sharedItem.barX : innerX + 10 + L.leftBlockW;
       var y0 = barTop, y1 = barTop + barLen;
 
       // 容器
-      if (!isNone(P.svg_chrom_fill_color) || (!isNone(P.svg_chrom_border_color) && num(P.svg_chrom_border_width, 1) > 0)) {
+      if ((!sharedOn || sharedItem.first) && (!isNone(P.svg_chrom_fill_color) || (!isNone(P.svg_chrom_border_color) && num(P.svg_chrom_border_width, 1) > 0))) {
         g.push('<rect x="' + r2(ox) + '" y="' + r2(oy) + '" width="' + r2(cw) + '" height="' + r2(ch) + '" rx="' + num(P.container_radius, 8) + '" ry="' + num(P.container_radius, 8) + '" fill="' + esc(isNone(P.svg_chrom_fill_color) ? 'none' : P.svg_chrom_fill_color) + '" stroke="' + esc(isNone(P.svg_chrom_border_color) ? 'none' : P.svg_chrom_border_color) + '" stroke-width="' + num(P.svg_chrom_border_width, 1) + '"/>');
       }
 
       // 标题
       if (String(P.title_show) !== '0') {
-        g.push('<text x="' + r2(ox + cw / 2) + '" y="' + r2(oy + tfs * 1.15) + '" text-anchor="middle" font-family="' + esc(P.title_font_family) + '" font-size="' + tfs + '" font-weight="600" fill="' + esc(P.title_font_color) + '">' + esc(chr.id) + '</text>');
+        g.push('<text x="' + r2(sharedOn ? barX + L.barW / 2 : ox + cw / 2) + '" y="' + r2(oy + tfs * 1.15) + '" text-anchor="middle" font-family="' + esc(P.title_font_family) + '" font-size="' + tfs + '" font-weight="600" fill="' + esc(P.title_font_color) + '">' + esc(chr.id) + '</text>');
       }
 
       // 刻度尺
-      if (scaleOn) {
-        // 刻度尺固定在“刻度列”右侧；它与染色体之间的空间足够容纳左侧基因标签。
-        var rx = barX - L.rulerGap;
-        var rulerSpan = barLen * rulerRatio;
+      if (scaleOn && (!sharedOn || sharedItem.first)) {
+        // 独立模式每染色体一把刻度尺；共享模式每组只在左侧绘一把，刻度范围为本组最长染色体。
+        var rx = sharedOn ? sharedItem.rulerX : barX - L.rulerGap;
+        var rulerSpan = sharedOn ? sharedItem.rulerSpan : barLen * rulerRatio;
+        var rulerMax = sharedOn ? sharedItem.groupMax : chr.length;
         // 短染色体自动减少刻度数量，保证相邻刻度文字不重叠；刻度数量仍是上限。
         var tickStep = Math.max(12, sfs * 1.35);
         var tickCount = Math.max(1, Math.min(maxTicks, Math.floor(rulerSpan / tickStep)));
         g.push('<line x1="' + r2(rx) + '" y1="' + r2(y0) + '" x2="' + r2(rx) + '" y2="' + r2(y0 + rulerSpan) + '" stroke="' + esc(P.scale_color) + '" stroke-width="1"/>');
         for (var i = 0; i <= tickCount; i++) {
           var ty = y0 + rulerSpan * i / tickCount;
-          var major = (i === 0 || i === tickCount || i % 5 === 0);
-          var tl = major ? Math.max(6, rulerW * 0.4) : Math.max(3, rulerW * 0.2);
+          var tl = tickLenMax; // 所有刻度线等长，刻度数值的右边缘才能对齐
           g.push('<line x1="' + r2(rx - tl) + '" y1="' + r2(ty) + '" x2="' + r2(rx) + '" y2="' + r2(ty) + '" stroke="' + esc(P.scale_color) + '" stroke-width="1"/>');
-          var tv = (chr.length * rulerRatio / scaleDiv * i / tickCount).toFixed(num(P.scale_unit_float, 0)) + scaleSuffix;
+          var tv = (rulerMax * rulerRatio / scaleDiv * i / tickCount).toFixed(num(P.scale_unit_float, 0)) + scaleSuffix;
           g.push('<text x="' + r2(rx - tl - 3) + '" y="' + r2(ty + sfs * 0.35) + '" text-anchor="end" font-family="' + esc(P.gene_name_font_family) + '" font-size="' + sfs + '" fill="' + esc(P.scale_color) + '">' + esc(tv) + '</text>');
         }
       }
@@ -773,32 +817,9 @@
       // 染色体本体
       g.push('<rect x="' + r2(barX) + '" y="' + r2(y0) + '" width="' + r2(L.barW) + '" height="' + r2(barLen) + '" rx="' + num(P.chrom_rx, 6) + '" ry="' + num(P.chrom_ry, 6) + '" fill="' + esc(barFill) + '" stroke="' + esc(borderColor) + '" stroke-width="' + num(P.chrom_border_width, 1) + '"/>');
 
-      // 区段填色（画在染色体本体之上、基因色块之下）
-      if (segOn && L.segs && L.segs.length) {
-        L.segs.forEach(function (sg) {
-          var sy = y0 + barLen * (sg.start / chr.length);
-          var ey = y0 + barLen * (sg.end / chr.length);
-          var sh = Math.max(2, ey - sy);
-          var fillAttr, strokeAttr;
-          if (sg.style === 'outline') {
-            fillAttr = 'fill="none"';
-            strokeAttr = ' stroke="' + esc(sg.color) + '" stroke-width="' + r2(Math.max(1.5, segBorderW * 1.5)) + '"';
-          } else if (sg.style === 'solid') {
-            fillAttr = 'fill="' + esc(sg.color) + '" fill-opacity="' + r2(segOpacity) + '"';
-            strokeAttr = segBorderW > 0 ? ' stroke="' + esc(sg.color) + '" stroke-width="' + r2(segBorderW) + '"' : '';
-          } else {
-            fillAttr = 'fill="url(#' + patternFor(sg.color, sg.style) + ')"';
-            strokeAttr = ' stroke="' + esc(sg.color) + '" stroke-width="' + r2(segBorderW > 0 ? segBorderW : 1) + '"';
-          }
-          g.push('<rect class="segment" x="' + r2(barX) + '" y="' + r2(sy) + '" width="' + r2(L.barW) + '" height="' + r2(sh) + '" ' + fillAttr + strokeAttr + '/>');
-          // 两侧加粗短横，突显区段边界
-          g.push('<line x1="' + r2(barX - 4) + '" y1="' + r2(sy) + '" x2="' + r2(barX + L.barW + 4) + '" y2="' + r2(sy) + '" stroke="' + esc(sg.color) + '" stroke-width="1.4"/>');
-          g.push('<line x1="' + r2(barX - 4) + '" y1="' + r2(sy + sh) + '" x2="' + r2(barX + L.barW + 4) + '" y2="' + r2(sy + sh) + '" stroke="' + esc(sg.color) + '" stroke-width="1.4"/>');
-        });
-      }
-
       // 着丝点（先收集到 cenG，稍后画在基因色块之上，避免被色块盖住）
       var cenG = [];
+      var clipCuts = [];
       if (cenOn && L.cens && L.cens.length) {
         var cenBg = isNone(P.svg_color) ? '#ffffff' : P.svg_color;
         var cenEdge = isNone(P.chrom_border_color) ? cenColor : P.chrom_border_color;
@@ -817,12 +838,15 @@
             var nxl = barX + w2, nxr = barX + L.barW - w2;
             var slope = Math.min(nh, Math.max(3, 5 * cenSize));
             // 左右各挖一个梯形缺口，形成平滑收腰
-            cenG.push('<path class="centromere" d="M' + r2(barX - 0.5) + ' ' + r2(ny - slope) +
+            var cutL = 'M' + r2(barX - 0.5) + ' ' + r2(ny - slope) +
               ' L' + r2(nxl) + ' ' + r2(ny) + ' L' + r2(nxl) + ' ' + r2(ny + nh) +
-              ' L' + r2(barX - 0.5) + ' ' + r2(ny + nh + slope) + ' Z" fill="' + esc(cenBg) + '"/>');
-            cenG.push('<path class="centromere" d="M' + r2(barX + L.barW + 0.5) + ' ' + r2(ny - slope) +
+              ' L' + r2(barX - 0.5) + ' ' + r2(ny + nh + slope) + ' Z';
+            var cutR = 'M' + r2(barX + L.barW + 0.5) + ' ' + r2(ny - slope) +
               ' L' + r2(nxr) + ' ' + r2(ny) + ' L' + r2(nxr) + ' ' + r2(ny + nh) +
-              ' L' + r2(barX + L.barW + 0.5) + ' ' + r2(ny + nh + slope) + ' Z" fill="' + esc(cenBg) + '"/>');
+              ' L' + r2(barX + L.barW + 0.5) + ' ' + r2(ny + nh + slope) + ' Z';
+            clipCuts.push(cutL, cutR);
+            cenG.push('<path class="centromere" d="' + cutL + '" fill="' + esc(cenBg) + '"/>');
+            cenG.push('<path class="centromere" d="' + cutR + '" fill="' + esc(cenBg) + '"/>');
             // 收腰处两侧的轮廓线
             cenG.push('<path class="centromere" d="M' + r2(barX) + ' ' + r2(ny - slope) + ' L' + r2(nxl) + ' ' + r2(ny) +
               ' M' + r2(barX) + ' ' + r2(ny + nh + slope) + ' L' + r2(nxl) + ' ' + r2(ny + nh) +
@@ -844,10 +868,47 @@
           } else {
             // 缢缩：左右两侧各挖一个三角形缺口
             var xl = barX - 0.5, xr = barX + L.barW + 0.5;
-            cenG.push('<path class="centromere" d="M' + r2(xl) + ' ' + r2(cym - half) + ' L' + r2(xl + w2) + ' ' + r2(cym) + ' L' + r2(xl) + ' ' + r2(cym + half) + ' Z" fill="' + esc(cenBg) + '" stroke="' + esc(cenEdge) + '" stroke-width="1" stroke-linejoin="round"/>');
-            cenG.push('<path class="centromere" d="M' + r2(xr) + ' ' + r2(cym - half) + ' L' + r2(xr - w2) + ' ' + r2(cym) + ' L' + r2(xr) + ' ' + r2(cym + half) + ' Z" fill="' + esc(cenBg) + '" stroke="' + esc(cenEdge) + '" stroke-width="1" stroke-linejoin="round"/>');
+            var constL = 'M' + r2(xl) + ' ' + r2(cym - half) + ' L' + r2(xl + w2) + ' ' + r2(cym) + ' L' + r2(xl) + ' ' + r2(cym + half) + ' Z';
+            var constR = 'M' + r2(xr) + ' ' + r2(cym - half) + ' L' + r2(xr - w2) + ' ' + r2(cym) + ' L' + r2(xr) + ' ' + r2(cym + half) + ' Z';
+            clipCuts.push(constL, constR);
+            cenG.push('<path class="centromere" d="' + constL + '" fill="' + esc(cenBg) + '" stroke="' + esc(cenEdge) + '" stroke-width="1" stroke-linejoin="round"/>');
+            cenG.push('<path class="centromere" d="' + constR + '" fill="' + esc(cenBg) + '" stroke="' + esc(cenEdge) + '" stroke-width="1" stroke-linejoin="round"/>');
           }
         });
+      }
+
+      // 区段填色（画在染色体本体之上、基因色块之下）
+      // 用染色体轮廓（圆角 + 着丝点收腰缺口）裁切；区段与染色体等宽，不再有可调的粗边框。
+      if (segOn && L.segs && L.segs.length) {
+        var clipId = uid + 's' + idx;
+        var crx = Math.max(0, Math.min(num(P.chrom_rx, 6), L.barW / 2));
+        var cry = Math.max(0, Math.min(num(P.chrom_ry, 6), barLen / 2));
+        var x0c = barX, x1c = barX + L.barW, ybc = y0 + barLen;
+        var baseD = 'M' + r2(x0c + crx) + ' ' + r2(y0) +
+          ' H' + r2(x1c - crx) + ' Q' + r2(x1c) + ' ' + r2(y0) + ' ' + r2(x1c) + ' ' + r2(y0 + cry) +
+          ' V' + r2(ybc - cry) + ' Q' + r2(x1c) + ' ' + r2(ybc) + ' ' + r2(x1c - crx) + ' ' + r2(ybc) +
+          ' H' + r2(x0c + crx) + ' Q' + r2(x0c) + ' ' + r2(ybc) + ' ' + r2(x0c) + ' ' + r2(ybc - cry) +
+          ' V' + r2(y0 + cry) + ' Q' + r2(x0c) + ' ' + r2(y0) + ' ' + r2(x0c + crx) + ' ' + r2(y0) + ' Z';
+        defs.push('<clipPath id="' + clipId + '"><path clip-rule="evenodd" d="' + baseD + (clipCuts.length ? ' ' + clipCuts.join(' ') : '') + '"/></clipPath>');
+        var segG = [];
+        L.segs.forEach(function (sg) {
+          var sy = y0 + barLen * (sg.start / chr.length);
+          var ey = y0 + barLen * (sg.end / chr.length);
+          var sh = Math.max(2, ey - sy);
+          var fillAttr, strokeAttr;
+          if (sg.style === 'outline') {
+            fillAttr = 'fill="none"';
+            strokeAttr = ' stroke="' + esc(sg.color) + '" stroke-width="1.5"';
+          } else if (sg.style === 'solid') {
+            fillAttr = 'fill="' + esc(sg.color) + '" fill-opacity="' + r2(segOpacity) + '"';
+            strokeAttr = '';
+          } else {
+            fillAttr = 'fill="url(#' + patternFor(sg.color, sg.style) + ')"';
+            strokeAttr = ' stroke="' + esc(sg.color) + '" stroke-width="1"';
+          }
+          segG.push('<rect class="segment" x="' + r2(barX) + '" y="' + r2(sy) + '" width="' + r2(L.barW) + '" height="' + r2(sh) + '" ' + fillAttr + strokeAttr + '/>');
+        });
+        g.push('<g class="segments" clip-path="url(#' + clipId + ')">' + segG.join('') + '</g>');
       }
 
       // 基因
@@ -975,7 +1036,7 @@
 
       // 水印：每条染色体下方一条，居中、红色大字
       if (wmOn) {
-        var wmCx = ox + cw / 2;
+        var wmCx = sharedOn ? barX + L.barW / 2 : ox + cw / 2;
         var wmTop = oy + L.titleH + barLen + 8;
         wmLines.forEach(function (ln, wi) {
           g.push('<text class="export-watermark" x="' + r2(wmCx) + '" y="' + r2(wmTop + (wi + 0.8) * wmLineH) +

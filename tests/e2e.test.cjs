@@ -273,4 +273,36 @@ test('real browser end-to-end', { timeout: 180000, skip: (!chromium || !edge) ? 
       assert.deepEqual(errors, []);
     } finally { await ctx.close(); }
   });
+
+  await t.test('uniform tick marks and shared ruler work through the real UI', async () => {
+    const { ctx, page, errors } = await open();
+    try {
+      assert.equal(await page.locator('.prow[data-key="segment_border_width"]').count(), 0);
+      assert.equal(await page.locator('.prow[data-key="shared_ruler"]').count(), 1);
+      await page.click('[data-act="demo-human"]'); await page.waitForTimeout(250);
+      const before = await page.evaluate(() => {
+        const svg = document.querySelector('#canvas svg');
+        const lines = [...svg.querySelectorAll('g[id^="chr-"] line')];
+        const v = lines.find((l) => l.getAttribute('x1') === l.getAttribute('x2'));
+        const rx = v.getAttribute('x1');
+        const tick = lines.filter((l) => l.getAttribute('x2') === rx && l.getAttribute('y1') === l.getAttribute('y2') && l.getAttribute('x1') !== rx);
+        return { rulers: lines.filter((l) => l.getAttribute('x1') === l.getAttribute('x2')).length, tickWidths: [...new Set(tick.map((l) => Math.abs(Number(l.getAttribute('x2')) - Number(l.getAttribute('x1')))))] };
+      });
+      assert.equal(before.rulers, 24); assert.deepEqual(before.tickWidths, [8]);
+      await page.click('.tab[data-tab="params"]');
+      await page.fill('#param-search', '多条染色体共用一个刻度尺'); await page.waitForTimeout(100);
+      await page.locator('.prow[data-key="shared_ruler"] input[type=checkbox]').check();
+      await page.waitForTimeout(300);
+      const after = await page.evaluate(() => {
+        const svg = document.querySelector('#canvas svg');
+        const ticks = [...document.querySelectorAll('#chr-chr1 text')].filter((t) => / Mb$/.test(t.textContent));
+        return { rulers: [...svg.querySelectorAll('g[id^="chr-"] line')].filter((l) => l.getAttribute('x1') === l.getAttribute('x2')).length,
+          stats: document.getElementById('stats').textContent, tickXs: [...new Set(ticks.map((t) => t.getAttribute('x')))] };
+      });
+      assert.equal(after.rulers, 4);
+      assert.match(after.stats, /布局 6 列 × 4 行/);
+      assert.equal(after.tickXs.length, 1);
+      assert.deepEqual(errors, []);
+    } finally { await ctx.close(); }
+  });
 });

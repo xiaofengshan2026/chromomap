@@ -244,3 +244,57 @@ test('very short chromosomes thin their ruler ticks automatically to prevent ove
   assert.ok(ticks.length <= 4, 'short ruler should not try to draw all 11 labels');
   for (let i = 1; i < ticks.length; i++) assert.ok(ticks[i].y - ticks[i - 1].y >= 10, 'labels must not overlap vertically');
 });
+
+test('all ruler tick marks have the same length and all tick labels share one right edge', () => {
+  const r = E.render({ chroms: [mkChrom('C', 100000000)], genes: [], params: cleanParams({ scale_show: '1', scale_unit: 'Mb', scale_unit_show: '1', scale_color: '#010203', ruler_KeDu_num: 10, ruler_width: 20 }) });
+  const doc = new JSDOM(r.svg, { contentType: 'image/svg+xml' }).window.document;
+  const strokes = [...doc.querySelectorAll('line')].filter((l) => l.getAttribute('stroke') === '#010203' && l.getAttribute('x1') !== l.getAttribute('x2'));
+  assert.ok(strokes.length >= 4);
+  const widths = [...new Set(strokes.map((l) => Math.abs(Number(l.getAttribute('x2')) - Number(l.getAttribute('x1')))))];
+  assert.deepEqual(widths, [8]);
+  const tickX = [...doc.querySelectorAll('text')].filter((t) => / Mb$/.test(t.textContent)).map((t) => t.getAttribute('x'));
+  assert.equal(new Set(tickX).size, 1, 'all tick labels must be right-aligned at the same x');
+});
+
+test('segment border width is gone and segment fills are clipped to rounded/waisted chromosome shapes', () => {
+  const seg = { chr: 'C', start: 200, end: 800, mid: 500, color: '#ff0000', label: '跨着丝点', style: 'solid' };
+  const cen = { chr: 'C', start: 480, end: 520, mid: 500, label: '' };
+  const base = cleanParams({ show_segment: '1', show_centromere: '1', centromere_style: 'narrow', centromere_waist: 0.35, centromere_size: 1 });
+  const rr = E.render({ chroms: [mkChrom('C', 1000)], genes: [], segments: [seg], centromeres: [cen], params: Object.assign({}, base, { segment_border_width: 8.5 }) });
+  assert.equal(rr.params.segment_border_width, undefined, 'removed border-width parameter must be ignored');
+  const doc = new JSDOM(rr.svg, { contentType: 'image/svg+xml' }).window.document;
+  const sg = doc.querySelector('g.segments');
+  assert.ok(sg && sg.getAttribute('clip-path'), 'segment group must use a chromosome clip path');
+  const cid = sg.getAttribute('clip-path').match(/url\(#([^)]+)\)/)[1];
+  const cp = doc.getElementById(cid);
+  assert.ok(cp && cp.tagName === 'clipPath');
+  assert.equal(cp.querySelector('path').getAttribute('clip-rule'), 'evenodd');
+  const d = cp.querySelector('path').getAttribute('d');
+  assert.equal((d.match(/M/g) || []).length, 3, 'rounded chromosome outline + two waist cutouts');
+  const segRect = sg.querySelector('rect.segment');
+  assert.equal(segRect.getAttribute('width'), String(rr.params.chrom_init_width));
+  assert.equal(segRect.getAttribute('x'), doc.querySelector('#chr-C rect').getAttribute('x'));
+  assert.ok(!/stroke-width="8.5"/.test(sg.outerHTML));
+  const band = E.render({ chroms: [mkChrom('C', 1000)], genes: [], segments: [seg], centromeres: [cen], params: Object.assign({}, base, { centromere_style: 'band' }) });
+  const bd = new JSDOM(band.svg, { contentType: 'image/svg+xml' }).window.document;
+  const bcp = bd.getElementById(bd.querySelector('g.segments').getAttribute('clip-path').match(/url\(#([^)]+)\)/)[1]);
+  assert.equal((bcp.querySelector('path').getAttribute('d').match(/M/g) || []).length, 1, 'no waist cutouts for band style');
+});
+
+test('shared ruler mode draws one ruler per group and scales chromosomes to the group maximum', () => {
+  const chroms = [mkChrom('c1', 100000000), mkChrom('c2', 50000000), mkChrom('c3', 25000000), mkChrom('c4', 10000000)];
+  const params = cleanParams({ shared_ruler: '1', columns: 2, scale_show: '1', scale_unit: 'Mb', scale_unit_show: '1', scale_color: '#010203', ruler_KeDu_num: 10 });
+  const r = E.render({ chroms, genes: [], params });
+  const doc = new JSDOM(r.svg, { contentType: 'image/svg+xml' }).window.document;
+  const vertical = [...doc.querySelectorAll('line')].filter((l) => l.getAttribute('stroke') === '#010203' && l.getAttribute('x1') === l.getAttribute('x2'));
+  assert.equal(vertical.length, 2, 'four chromosomes in two groups must show only two rulers');
+  assert.equal(r.stats.columns, 2); assert.equal(r.stats.rows, 2);
+  const h = (id) => Number(doc.querySelector('#chr-' + id + ' rect').getAttribute('height'));
+  assert.deepEqual([h('c1'), h('c2'), h('c3'), h('c4')], [300, 150, 300, 120]);
+  const txt = (id) => [...doc.querySelectorAll('#chr-' + id + ' text')].map((t) => t.textContent);
+  assert.ok(txt('c1').includes('100 Mb')); assert.ok(txt('c3').includes('25 Mb'));
+  assert.equal(txt('c2').length, 0); assert.equal(txt('c4').length, 0);
+  const alone = E.render({ chroms, genes: [], params: Object.assign({}, params, { shared_ruler: '0' }) });
+  const ad = new JSDOM(alone.svg, { contentType: 'image/svg+xml' }).window.document;
+  assert.equal([...ad.querySelectorAll('line')].filter((l) => l.getAttribute('stroke') === '#010203' && l.getAttribute('x1') === l.getAttribute('x2')).length, 4);
+});

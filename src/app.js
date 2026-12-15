@@ -13,7 +13,6 @@
       fields: [
         { k: 'show_segment', label: 'p.seg.show', type: 'check', on: '1', off: '0', desc: 'p.seg.showDesc' },
         { k: 'segment_opacity', label: 'p.seg.opacity', type: 'number', min: 0, max: 1, step: 0.05, desc: 'p.seg.opacityDesc' },
-        { k: 'segment_border_width', label: 'p.seg.border', type: 'number', unit: 'px', min: 0, max: 10, step: 0.5 },
         { k: 'segment_label_show', label: 'p.seg.labelShow', type: 'check', on: '1', off: '0' },
         { k: 'segment_label_font_size', label: 'p.seg.labelSize', type: 'number', unit: 'px', min: 6, max: 40, step: 1 },
         { k: 'segment_label_color', label: 'p.seg.labelColor', type: 'color' },
@@ -135,6 +134,7 @@
       title: 'p.scale.title',
       fields: [
         { k: 'scale_show', label: 'p.scale.show', type: 'check', on: '1', off: '0' },
+        { k: 'shared_ruler', label: 'p.scale.shared', type: 'check', on: '1', off: '0', desc: 'p.scale.sharedDesc' },
         { k: 'scale_unit', label: 'p.scale.unit', type: 'select', options: [['Mb', 'Mb'], ['Kb', 'Kb'], ['bp', 'bp'], ['Gb', 'Gb'], ['cM', 'cM']] },
         { k: 'ruler_KeDu_num', label: 'p.scale.count', type: 'number', min: 1, max: 100, step: 1, desc: 'p.scale.countDesc' },
         { k: 'scale_unit_float', label: 'p.scale.decimals', type: 'number', min: 0, max: 8, step: 1 },
@@ -1243,7 +1243,7 @@
 
   function aboutHtml() {
     return t('about.title') + t('about.body') +
-      '<p style="color:#6b7280;font-size:12px">' + (i18nLang === 'en' ? 'Version ' : '版本 ') + (state.appVersion || '2.1.2') + '</p>';
+      '<p style="color:#6b7280;font-size:12px">' + (i18nLang === 'en' ? 'Version ' : '版本 ') + (state.appVersion || '2.1.3') + '</p>';
   }
 
   // ============================================================ 事件绑定

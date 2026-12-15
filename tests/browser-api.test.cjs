@@ -52,5 +52,5 @@ test('browser readFile handles UTF-8, GB18030, and UTF-16 BOM files correctly', 
 
 test('browser appInfo reports the current version', async () => {
   const dom = await makeApp();
-  try { assert.equal((await dom.window.api.appInfo()).version, '2.1.2'); } finally { dom.window.close(); }
+  try { assert.equal((await dom.window.api.appInfo()).version, '2.1.3'); } finally { dom.window.close(); }
 });

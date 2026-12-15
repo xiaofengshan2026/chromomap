@@ -200,10 +200,47 @@ test('ruler tick text never overlaps left-side gene labels', () => {
   const doc = new JSDOM(r.svg, { contentType: 'image/svg+xml' }).window.document;
   const texts = [...doc.querySelectorAll('text')];
   const fs = 11;
-  const tickLike = texts.filter((t) => t.getAttribute('text-anchor') === 'end' && /^-?\d+(?:\.\d+)?$/.test(t.textContent) || t.textContent === 'Mb');
+  const tickLike = texts.filter((t) => t.getAttribute('text-anchor') === 'end' && /^-?\d+(?:\.\d+)?(?:\s+\w+)?$/.test(t.textContent));
   const geneLabels = texts.filter((t) => t.textContent.indexOf('GENE_LEFT_') === 0);
   assert.equal(geneLabels.length, 6);
   const tickRight = Math.max(...tickLike.map((t) => Number(t.getAttribute('x'))));
   const geneLeft = Math.min(...geneLabels.map((t) => Number(t.getAttribute('x')) - E.textWidth(t.textContent, Number(t.getAttribute('font-size')) || fs)));
   assert.ok(geneLeft >= tickRight + 4, 'gene labels must start clear of ruler tick text: ' + geneLeft + ' vs ' + tickRight);
+});
+
+test('show ruler unit appends the unit to every tick label like MG2C', () => {
+  const params = cleanParams({ scale_show: '1', scale_unit: 'Mb', scale_unit_show: '1', scale_font_size: 10, ruler_KeDu_num: 4, ruler_length: 100 });
+  const r = E.render({ chroms: [mkChrom('C', 100000000)], genes: [], params });
+  const doc = new JSDOM(r.svg, { contentType: 'image/svg+xml' }).window.document;
+  const labels = [...doc.querySelectorAll('text')].map((t) => t.textContent);
+  assert.ok(labels.includes('0 Mb')); assert.ok(labels.includes('25 Mb')); assert.ok(labels.includes('100 Mb'));
+  const off = E.render({ chroms: [mkChrom('C', 100000000)], genes: [], params: Object.assign({}, params, { scale_unit_show: '0' }) });
+  assert.ok(!off.svg.includes(' Mb</text>'));
+});
+
+test('ruler length shortens the vertical ruler and its value range; ruler_width only controls tick mark length', () => {
+  const base = cleanParams({ scale_show: '1', scale_unit: 'Mb', scale_unit_show: '1', scale_font_size: 10, ruler_KeDu_num: 10, ruler_width: 20, scale_color: '#010203' });
+  const measure = (extra) => {
+    const r = E.render({ chroms: [mkChrom('C', 100000000)], genes: [], params: Object.assign({}, base, extra) });
+    const d = new JSDOM(r.svg, { contentType: 'image/svg+xml' }).window.document;
+    const lines = [...d.querySelectorAll('line')].filter((l) => l.getAttribute('stroke') === '#010203');
+    const v = lines.find((l) => l.getAttribute('x1') === l.getAttribute('x2'));
+    const hs = lines.filter((l) => l.getAttribute('x1') !== l.getAttribute('x2')).map((l) => Math.abs(Number(l.getAttribute('x2')) - Number(l.getAttribute('x1'))));
+    const ticks = [...d.querySelectorAll('text')].map((t) => t.textContent).filter((s) => / Mb$/.test(s));
+    return { span: Number(v.getAttribute('y2')) - Number(v.getAttribute('y1')), tickW: Math.max(...hs), ticks };
+  };
+  assert.equal(measure({ ruler_length: 50, ruler_width: 20 }).span, 150);
+  assert.equal(measure({ ruler_length: 100, ruler_width: 20 }).span, 300);
+  assert.equal(measure({ ruler_length: 100, ruler_width: 40 }).span, 300);
+  assert.equal(measure({ ruler_length: 100, ruler_width: 20 }).tickW, 8);
+  assert.equal(measure({ ruler_length: 100, ruler_width: 40 }).tickW, 16);
+  const half = measure({ ruler_length: 50 }); assert.equal(half.ticks[half.ticks.length - 1], '50 Mb');
+});
+
+test('very short chromosomes thin their ruler ticks automatically to prevent overlapping labels', () => {
+  const r = E.render({ chroms: [mkChrom('C', 59000000)], genes: [], params: cleanParams({ scale_show: '1', scale_unit: 'Mb', scale_unit_show: '1', scale_font_size: 10, ruler_KeDu_num: 10, chrom_init_len: 40, chrom_min_len: 40 }) });
+  const doc = new JSDOM(r.svg, { contentType: 'image/svg+xml' }).window.document;
+  const ticks = [...doc.querySelectorAll('text')].filter((t) => / Mb$/.test(t.textContent)).map((t) => ({ t: t.textContent, y: Number(t.getAttribute('y')) })).sort((a, b) => a.y - b.y);
+  assert.ok(ticks.length <= 4, 'short ruler should not try to draw all 11 labels');
+  for (let i = 1; i < ticks.length; i++) assert.ok(ticks[i].y - ticks[i - 1].y >= 10, 'labels must not overlap vertically');
 });

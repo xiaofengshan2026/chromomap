@@ -85,6 +85,9 @@
     svg_height: 800,
     svg_color: '#ffffff',
     auto_size: '1',
+    chrom_grad_start: '#dbeafe',
+    chrom_grad_mid: '#ffffff',
+    chrom_grad_end: '#bfdbfe',
     // 单染色体容器
     svg_chrom_width: 300,
     svg_chrom_height: 420,
@@ -127,7 +130,9 @@
     // 刻度尺
     scale_show: '1',
     scale_unit: 'Mb',
+    scale_unit_show: '1',
     ruler_width: 20,
+    ruler_length: 100,
     ruler_x: 26,
     ruler_KeDu_num: 10,
     scale_unit_float: 0,
@@ -176,9 +181,9 @@
     gene_line_width: [0, 10], gene_name_font_size: [4, 60], geneName2chrom_margin: [0, 200],
     label_line_height: [0.6, 3], link_polyline_width: [0, 10],
     posi_decimal: [0, 8], ruler_KeDu_num: [1, 100], scale_unit_float: [0, 8],
-    ruler_x: [0, 200], ruler_width: [0, 200], scale_font_size: [4, 40]
+    ruler_x: [0, 200], ruler_width: [0, 200], ruler_length: [10, 100], scale_font_size: [4, 40]
   };
-  var INT_KEYS = { columns: 1, posi_decimal: 1, ruler_KeDu_num: 1, scale_unit_float: 1 };
+  var INT_KEYS = { columns: 1, posi_decimal: 1, ruler_KeDu_num: 1, ruler_length: 1, scale_unit_float: 1 };
   var ENUM_VALUES = {
     centromere_style: ['narrow', 'constriction', 'band', 'line', 'triangle'],
     chrom_style: ['flat', 'gradient', 'outline'],
@@ -546,6 +551,7 @@
     var lineH = fs * num(P.label_line_height, 1.25);
     var rulerX = num(P.ruler_x, 26);
     var rulerW = num(P.ruler_width, 20);
+    var rulerRatio = Math.max(0.1, Math.min(1, num(P.ruler_length, 100) / 100));
     var sfs = num(P.scale_font_size, 10);
     var scaleOn = String(P.scale_show) !== '0';
 
@@ -557,14 +563,14 @@
     });
 
     // 预计算每条染色体的布局尺寸
-    var tickCount = Math.max(1, Math.round(num(P.ruler_KeDu_num, 10)));
+    var maxTicks = Math.max(1, Math.round(num(P.ruler_KeDu_num, 10)));
     var scaleDiv = UNIT_DIV[P.scale_unit] || 1;
+    var scaleSuffix = String(P.scale_unit_show) === '1' ? (' ' + P.scale_unit) : '';
     var tickLabelW = 0;
-    for (var ti = 0; ti <= tickCount; ti++) {
-      var lab = (maxLen / scaleDiv * ti / tickCount).toFixed(num(P.scale_unit_float, 0));
+    for (var ti = 0; ti <= maxTicks; ti++) {
+      var lab = (maxLen / scaleDiv * ti / maxTicks).toFixed(num(P.scale_unit_float, 0)) + scaleSuffix;
       tickLabelW = Math.max(tickLabelW, textWidth(lab, sfs));
     }
-    if (String(P.scale_unit_show) === '1') tickLabelW = Math.max(tickLabelW, textWidth(P.scale_unit, sfs));
     // 主刻度线最长为 rulerW*0.4（至少 6px）。刻度文字 + 主刻度线合起来构成刻度列；
     // 左侧基因标签必须放在刻度列右侧，不能按“刻度尺到染色体 26px”的旧假设与刻度重叠。
     var tickLenMax = Math.max(6, rulerW * 0.4);
@@ -749,17 +755,18 @@
       if (scaleOn) {
         // 刻度尺固定在“刻度列”右侧；它与染色体之间的空间足够容纳左侧基因标签。
         var rx = barX - L.rulerGap;
-        g.push('<line x1="' + r2(rx) + '" y1="' + r2(y0) + '" x2="' + r2(rx) + '" y2="' + r2(y1) + '" stroke="' + esc(P.scale_color) + '" stroke-width="1"/>');
+        var rulerSpan = barLen * rulerRatio;
+        // 短染色体自动减少刻度数量，保证相邻刻度文字不重叠；刻度数量仍是上限。
+        var tickStep = Math.max(12, sfs * 1.35);
+        var tickCount = Math.max(1, Math.min(maxTicks, Math.floor(rulerSpan / tickStep)));
+        g.push('<line x1="' + r2(rx) + '" y1="' + r2(y0) + '" x2="' + r2(rx) + '" y2="' + r2(y0 + rulerSpan) + '" stroke="' + esc(P.scale_color) + '" stroke-width="1"/>');
         for (var i = 0; i <= tickCount; i++) {
-          var ty = y0 + barLen * i / tickCount;
+          var ty = y0 + rulerSpan * i / tickCount;
           var major = (i === 0 || i === tickCount || i % 5 === 0);
           var tl = major ? Math.max(6, rulerW * 0.4) : Math.max(3, rulerW * 0.2);
           g.push('<line x1="' + r2(rx - tl) + '" y1="' + r2(ty) + '" x2="' + r2(rx) + '" y2="' + r2(ty) + '" stroke="' + esc(P.scale_color) + '" stroke-width="1"/>');
-          var tv = (chr.length / scaleDiv * i / tickCount).toFixed(num(P.scale_unit_float, 0));
+          var tv = (chr.length * rulerRatio / scaleDiv * i / tickCount).toFixed(num(P.scale_unit_float, 0)) + scaleSuffix;
           g.push('<text x="' + r2(rx - tl - 3) + '" y="' + r2(ty + sfs * 0.35) + '" text-anchor="end" font-family="' + esc(P.gene_name_font_family) + '" font-size="' + sfs + '" fill="' + esc(P.scale_color) + '">' + esc(tv) + '</text>');
-        }
-        if (String(P.scale_unit_show) === '1') {
-          g.push('<text x="' + r2(rx - rulerW * 0.4) + '" y="' + r2(y0 - 5) + '" text-anchor="end" font-family="' + esc(P.gene_name_font_family) + '" font-size="' + sfs + '" fill="' + esc(P.scale_color) + '">' + esc(P.scale_unit) + '</text>');
         }
       }
 

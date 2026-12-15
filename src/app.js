@@ -136,11 +136,12 @@
       fields: [
         { k: 'scale_show', label: 'p.scale.show', type: 'check', on: '1', off: '0' },
         { k: 'scale_unit', label: 'p.scale.unit', type: 'select', options: [['Mb', 'Mb'], ['Kb', 'Kb'], ['bp', 'bp'], ['Gb', 'Gb'], ['cM', 'cM']] },
-        { k: 'ruler_KeDu_num', label: 'p.scale.count', type: 'number', min: 1, max: 100, step: 1 },
+        { k: 'ruler_KeDu_num', label: 'p.scale.count', type: 'number', min: 1, max: 100, step: 1, desc: 'p.scale.countDesc' },
         { k: 'scale_unit_float', label: 'p.scale.decimals', type: 'number', min: 0, max: 8, step: 1 },
         { k: 'scale_unit_show', label: 'p.scale.unitShow', type: 'check', on: '1', off: '0' },
         { k: 'ruler_x', label: 'p.scale.dist', type: 'number', unit: 'px', min: 0, max: 200, step: 1 },
-        { k: 'ruler_width', label: 'p.scale.length', type: 'number', unit: 'px', min: 0, max: 200, step: 1 },
+        { k: 'ruler_length', label: 'p.scale.length', type: 'number', unit: '%', min: 10, max: 100, step: 5, desc: 'p.scale.lengthDesc' },
+        { k: 'ruler_width', label: 'p.scale.tickLen', type: 'number', unit: 'px', min: 0, max: 200, step: 1, desc: 'p.scale.tickLenDesc' },
         { k: 'scale_color', label: 'p.scale.color', type: 'color' },
         { k: 'scale_font_size', label: 'p.scale.size', type: 'number', unit: 'px', min: 4, max: 40, step: 0.5 }
       ]
@@ -1242,7 +1243,7 @@
 
   function aboutHtml() {
     return t('about.title') + t('about.body') +
-      '<p style="color:#6b7280;font-size:12px">' + (i18nLang === 'en' ? 'Version ' : '版本 ') + (state.appVersion || '2.1.1') + '</p>';
+      '<p style="color:#6b7280;font-size:12px">' + (i18nLang === 'en' ? 'Version ' : '版本 ') + (state.appVersion || '2.1.2') + '</p>';
   }
 
   // ============================================================ 事件绑定
@@ -1472,6 +1473,8 @@
     document.querySelectorAll('.theme-card').forEach(function (c) {
       c.classList.toggle('active', c.dataset.theme === 'modern');
     });
+    state.params.columns = DEMO_DATA.arabidopsis.layout.columns;
+    state.params.chrom_init_len = DEMO_DATA.arabidopsis.layout.chrom_init_len;
     syncAllParams();
 
     $('gene_info').value = DEMO_ARA_GENES;

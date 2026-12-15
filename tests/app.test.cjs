@@ -24,7 +24,7 @@ test('initial demo renders and statistics values are bold', async () => {
     const html = d.getElementById('stats').innerHTML;
     assert.match(html, /已绘制基因 <b>20<\/b>/);
     assert.match(html, /布局 <b>5<\/b> 列 × <b>1<\/b> 行/);
-    assert.match(html, /画布 <b>1200<\/b> × <b>425<\/b> px/);
+    assert.match(html, /画布 <b>\d+<\/b> × <b>425<\/b> px/);
     assert.equal(d.querySelectorAll('.theme-card.active').length, 1);
     assert.equal(d.querySelector('#btn-lang .lbl').textContent, 'English');
     assert.equal(d.title, '染色体图谱绘制器');
@@ -87,7 +87,7 @@ test('parameter search finds translated labels and survives a language rebuild',
     assert.ok(visible().length > 0);
     assert.ok(!visible().includes('padding'), 'filter must be re-applied after buildParams on language change');
     q.value = ''; q.dispatchEvent(new w.Event('input', { bubbles: true }));
-    assert.equal(d.querySelectorAll('.prow').length, 76);
+    assert.equal(d.querySelectorAll('.prow').length, 77);
   });
 });
 

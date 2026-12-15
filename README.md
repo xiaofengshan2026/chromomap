@@ -1,5 +1,7 @@
 # 染色体图谱绘制器（Chromomap）
 
+当前版本：2.1.0（全新界面 + JPG / TIFF 导出）
+
 一个 Windows 软件，用来绘制基因在染色体上的位置图谱（物理图谱 / 遗传图谱），全中文界面，可一键切换英文。
 
 ## 下载即用
@@ -22,17 +24,19 @@
 - 8 类参数：染色体标题、图谱画布、单染色体容器、染色体、基因位置线、基因名称、位置数值、刻度尺
 - 5 套主题预设：经典黑白、现代蓝、学术黑白、期刊彩图、深色
 - 标签自动避让、染色体渐变填充、容器尺寸自动适配、网格自动排布
-- 导出 SVG（矢量）、PNG（1–4 倍）、PDF（矢量）
+- **5 种导出格式**：SVG（矢量）、PNG（1–4 倍，支持透明）、JPG（质量可选）、TIFF（未压缩无损 RGB，300 dpi 元数据）、PDF（矢量）；点击顶栏「导出图谱」统一选择，也可按 `Ctrl+E`
 - 工程文件（数据 + 参数）保存与打开
+- **导出位置与权限**：浏览器版导出通过浏览器下载完成，不需要管理员权限；文件默认在浏览器下载目录（Edge 可按 `Ctrl+J` 查看）。若只有管理员权限才能导出，请检查浏览器下载目录或「受控文件夹访问」的权限设置，并优先把下载目录改到当前用户可写的位置。
 - 全部中文界面（可切英文）
 
 ## 目录结构
 
 | 文件 | 说明 |
 | --- | --- |
-| `rust/` | Rust 程序本体：`src/main.rs` 用 tiny_http 起本地服务，`rust-embed` 把 `src/` 界面文件编译进单个 exe |
-| `src/` | 界面与绘图引擎（`engine.js` 纯函数渲染、`app.js` 界面逻辑、`i18n.js` 中英文字典、`index.html` / `style.css`、`browser-api.js` 浏览器适配层、`xlsx.full.min.js` Excel 读写、`donate_qr.png` 赞赏二维码） |
+| `rust/` | Rust 程序本体：`src/main.rs` 用标准库 `TcpListener` 起本地服务，`rust-embed` 把 `src/` 界面文件编译进单个 exe |
+| `src/` | 界面与绘图引擎（`engine.js` 纯函数渲染、`app.js` 界面逻辑、`i18n.js` 中英文字典、`index.html` / `style.css`、`browser-api.js` 浏览器适配层、`xlsx.full.min.js` Excel 读写、`donate_qr.png` 赞赏二维码）；JPG/TIFF 编码与新版导出面板也在其中 |
 | `dist/chromomap.exe` | 编译好的单文件绿色版（双击即用） |
+| `tests/` | 回归测试（仅在开发时使用；运行软件本身不需要 Node 或这些依赖） |
 
 ## 自行编译
 
@@ -40,8 +44,22 @@
 cd rust
 cargo build --release
 # 需要 Rust 工具链（GNU 版自带链接器即可）
-# 产物为 target/release/chromomap.exe，与 启动.bat 放同一文件夹即绿色版
+# 产物是 target/release/chromomap.exe —— 单个 exe，双击即可运行
 ```
+
+## 自动化测试
+
+测试只在开发时需要 Node.js；运行 exe 本身不需要 Node。
+
+```bash
+cd tests
+npm install
+npm run test:fast   # 引擎 / 界面逻辑 / 浏览器适配层
+npm run lint        # ESLint 静态检查
+npm test            # 另外启动刚编译的 exe，并用本机 Edge 跑真实导出、缩放、布局与 Excel 测试
+```
+
+`npm test` 需要先执行上面的 `cargo build --release`（它使用 `rust/target/release/chromomap.exe`），并安装 Microsoft Edge（或用环境变量 `CHROMOMAP_BROWSER` 指定浏览器可执行文件）。
 
 ## 数据格式
 

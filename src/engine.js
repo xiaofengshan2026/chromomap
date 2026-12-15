@@ -38,6 +38,31 @@
     return w;
   }
 
+  // 水印折行：中文逐字断行，英文尽量在单词边界断行；保留空格，不拆代理对。
+  function wrapText(text, maxW, fs) {
+    var out = [];
+    String(text == null ? '' : text).split(/\r?\n/).forEach(function (para) {
+      if (!para) { out.push(''); return; }
+      var parts = para.match(/[\u2e80-\u9fff\uf900-\ufaff\uff00-\uffef]|[^\s\u2e80-\u9fff\uf900-\ufaff\uff00-\uffef]+|\s+/g) || [para];
+      var cur = '';
+      parts.forEach(function (part) {
+        if (/^\s+$/.test(part)) { if (cur) cur += ' '; return; }
+        if (textWidth(cur + part, fs) <= maxW) { cur += part; return; }
+        if (cur) { out.push(cur.replace(/\s+$/, '')); cur = ''; }
+        if (textWidth(part, fs) <= maxW) { cur = part; return; }
+        while (part) {
+          var n = 1;
+          while (n < part.length && textWidth(part.slice(0, n + 1), fs) <= maxW) n++;
+          out.push(part.slice(0, n));
+          part = part.slice(n);
+        }
+      });
+      if (cur) out.push(cur.replace(/\s+$/, ''));
+      if (!cur && !out.length) out.push('');
+    });
+    return out.length ? out : [''];
+  }
+
   function fmtPos(pos, unit, decimal, showUnit) {
     var div = UNIT_DIV[unit] || 1;
     var s = (pos / div).toFixed(decimal);
@@ -137,8 +162,81 @@
   };
 
   // ---------------------------------------------------------------- 数据解析
-  function parseGenes(text, warnings) {
+
+  // 数值参数的合法范围（与界面控件的 min/max 一致；引擎自身再做一次防御式限制）
+  var LIMITS = {
+    segment_opacity: [0, 1], segment_border_width: [0, 10],
+    segment_label_font_size: [6, 40], segment_label_margin: [0, 120], segment_legend_font_size: [6, 40],
+    centromere_waist: [0, 0.5], centromere_size: [0.2, 5], centromere_label_font_size: [6, 40],
+    title_font_size: [6, 60], svg_width: [200, 20000], svg_height: [100, 20000],
+    columns: [0, 100], gap_x: [0, 200], gap_y: [0, 200], padding: [0, 200],
+    svg_chrom_width: [50, 5000], svg_chrom_height: [50, 5000], svg_chrom_border_width: [0, 20],
+    container_radius: [0, 60], chrom_init_width: [1, 200], chrom_init_len: [20, 5000], chrom_min_len: [0, 2000],
+    chrom_border_width: [0, 20], chrom_rx: [0, 100], chrom_ry: [0, 100],
+    gene_line_width: [0, 10], gene_name_font_size: [4, 60], geneName2chrom_margin: [0, 200],
+    label_line_height: [0.6, 3], link_polyline_width: [0, 10],
+    posi_decimal: [0, 8], ruler_KeDu_num: [1, 100], scale_unit_float: [0, 8],
+    ruler_x: [0, 200], ruler_width: [0, 200], scale_font_size: [4, 40]
+  };
+  var INT_KEYS = { columns: 1, posi_decimal: 1, ruler_KeDu_num: 1, scale_unit_float: 1 };
+  var ENUM_VALUES = {
+    centromere_style: ['narrow', 'constriction', 'band', 'line', 'triangle'],
+    chrom_style: ['flat', 'gradient', 'outline'],
+    chrom_order: ['input', 'length_desc', 'length_asc', 'name'],
+    gene_display_type: ['1', '2', '3', '4', '5', '6'],
+    gene_line_type: ['1', '2'], label_sort: ['position', 'id'],
+    posi_unit: ['Mb', 'Kb', 'bp', 'Gb', 'cM'], scale_unit: ['Mb', 'Kb', 'bp', 'Gb', 'cM']
+  };
+  var BOOL_KEYS = [
+    'title_show', 'auto_size', 'auto_container', 'show_gene_band', 'show_gene_dot', 'label_avoid',
+    'show_segment', 'segment_label_show', 'show_segment_legend', 'show_centromere',
+    'centromere_label_show', 'posi_unit_show', 'scale_show', 'scale_unit_show'
+  ];
+  var hasOwn = Object.prototype.hasOwnProperty;
+
+  // 只接受 DEFAULTS 中声明的键，防止粘贴 JSON 改写原型或注入未知参数。
+  function normalizeParams(src) {
+    var P = {}, k;
+    for (k in DEFAULTS) P[k] = DEFAULTS[k];
+    if (src && typeof src === 'object') {
+      for (k in DEFAULTS) if (hasOwn.call(src, k)) P[k] = src[k];
+    }
+    for (k in LIMITS) {
+      var lim = LIMITS[k];
+      var v = num(P[k], DEFAULTS[k]);
+      if (v < lim[0]) v = lim[0]; else if (v > lim[1]) v = lim[1];
+      if (INT_KEYS[k]) v = Math.round(v);
+      P[k] = v;
+    }
+    for (k in ENUM_VALUES) {
+      if (ENUM_VALUES[k].indexOf(String(P[k])) < 0) P[k] = DEFAULTS[k];
+      else P[k] = String(P[k]);
+    }
+    BOOL_KEYS.forEach(function (key) {
+      var v = P[key], on;
+      if (v === true || v === 1) on = true;
+      else if (v === false || v === 0) on = false;
+      else {
+        var s = String(v).toLowerCase();
+        if (s === '1' || s === 'true' || s === 'on' || s === 'yes') on = true;
+        else if (s === '0' || s === 'false' || s === 'off' || s === 'no') on = false;
+        else { P[key] = DEFAULTS[key]; return; }
+      }
+      P[key] = on ? '1' : '0';
+    });
+    return P;
+  }
+
+
+  // Tab 分隔的行保留空列（第 5 列留空但第 6 列填样式的写法才不会错位）；空格/逗号仍按连续空白切分。
+  function splitFields(line) {
+    if (line.indexOf('\t') >= 0) return line.split('\t').map(function (x) { return x.trim(); });
+    return line.split(/[\s,;]+/).filter(function (x) { return x !== ''; });
+  }
+
+  function parseGenes(text, warnings, lineOffset) {
     var out = [];
+    var off = lineOffset || 0;
     var lines = String(text || '').split(/\r?\n/);
     for (var i = 0; i < lines.length; i++) {
       var raw = lines[i];
@@ -149,8 +247,8 @@
       var s = parseFloat(f[1]);
       var e = f.length >= 3 ? parseFloat(f[2]) : s;
       if (!isFinite(s) || !isFinite(e)) {
-        if (i > 0 && /[a-zA-Z]/.test(f[0]) && /start|begin|pos/i.test(f[1] || '')) continue; // 表头
-        warnings.push(tN('eng.geneRowBad', { n: i + 1, v: raw.slice(0, 60) }));
+        if (/start|begin|pos|起始|位置/i.test(f[1] || '')) continue; // 表头（首行也自动识别）
+        warnings.push(tN('eng.geneRowBad', { n: i + 1 + off, v: raw.slice(0, 60) }));
         continue;
       }
       if (e < s) { var t = s; s = e; e = t; }
@@ -161,26 +259,29 @@
         mid: (s + e) / 2,
         chr: f.length >= 4 ? f[3] : '',
         color: f.length >= 5 && f[4] ? f[4] : '',
-        line: i + 1
+        line: i + 1 + off
       });
     }
     return out;
   }
 
-  function parseChroms(text, warnings) {
+  function parseChroms(text, warnings, lineOffset) {
     var out = [];
-    var seen = {};
+    var seen = Object.create(null);
+    var off = lineOffset || 0;
     var lines = String(text || '').split(/\r?\n/);
     for (var i = 0; i < lines.length; i++) {
       var raw = lines[i];
       var line = raw.trim();
       if (!line || line.charAt(0) === '#') continue;
-      var f = line.split(/[\t,;]+|\s{1,}/).filter(function (x) { return x !== ''; });
+      var f = line.indexOf('\t') >= 0
+        ? line.split('\t').map(function (x) { return x.trim(); })
+        : line.split(/[\s,;]+/).filter(function (x) { return x !== ''; });
       if (f.length < 2) continue;
       var len = parseFloat(f[1]);
       if (!isFinite(len) || len <= 0) {
-        if (i > 0 && /length|len|长度/i.test(f[1] || '')) continue; // 表头
-        warnings.push(tN('eng.chromRowBad', { n: i + 1, v: raw.slice(0, 60) }));
+        if (/length|len|长度/i.test(f[1] || '')) continue; // 表头
+        warnings.push(tN('eng.chromRowBad', { n: i + 1 + off, v: raw.slice(0, 60) }));
         continue;
       }
       if (seen[f[0]]) {
@@ -203,28 +304,27 @@
     'outline': 'outline', '边框': 'outline', '仅边框': 'outline', '空心': 'outline'
   };
 
-  function parseSegments(text, warnings) {
+  function parseSegments(text, warnings, lineOffset) {
     var out = [];
+    var off = lineOffset || 0;
     var lines = String(text || '').split(/\r?\n/);
     for (var i = 0; i < lines.length; i++) {
       var raw = lines[i];
       var line = raw.trim();
       if (!line || line.charAt(0) === '#') continue;
-      var f = line.indexOf('\t') >= 0
-        ? line.split(/\t+/).map(function (x) { return x.trim(); }).filter(function (x) { return x !== ''; })
-        : line.split(/[\s,;]+/).filter(function (x) { return x !== ''; });
+      var f = splitFields(line);
       if (f.length < 3) {
-        warnings.push(tN('eng.segColsBad', { n: i + 1, v: raw.slice(0, 60) }));
+        warnings.push(tN('eng.segColsBad', { n: i + 1 + off, v: raw.slice(0, 60) }));
         continue;
       }
       var a = parseFloat(f[1]), b = parseFloat(f[2]);
       if (!isFinite(a) || !isFinite(b)) {
-        if (i > 0 && /start|begin|起始|位置/i.test(f[1] || '')) continue; // 表头
-        warnings.push(tN('eng.segPosBad', { n: i + 1, v: raw.slice(0, 60) }));
+        if (/start|begin|起始|位置/i.test(f[1] || '')) continue; // 表头
+        warnings.push(tN('eng.segPosBad', { n: i + 1 + off, v: raw.slice(0, 60) }));
         continue;
       }
       if (b < a) { var t = a; a = b; b = t; }
-      var styleRaw = f.length >= 6 ? String(f[5]).toLowerCase() : 'solid';
+      var styleRaw = f.length >= 6 && f[5] ? String(f[5]).toLowerCase() : 'solid';
       out.push({
         chr: f[0],
         start: a,
@@ -233,7 +333,7 @@
         color: f.length >= 4 && f[3] ? f[3] : '#ef4444',
         label: f.length >= 5 ? f[4] : '',
         style: SEG_STYLE[styleRaw] || 'solid',
-        line: i + 1
+        line: i + 1 + off
       });
     }
     return out;
@@ -244,68 +344,58 @@
   //   2 列：染色体 + 位置（点状着丝点）
   //   3 列且第 3 列为数字：染色体 + 起始 + 终止（区间着丝点）
   //   3 列且第 3 列非数字：染色体 + 位置 + 标注文字
-  //   4 列：染色体 + 起始 + 终止 + 标注文字
-  function parseCentromeres(text, warnings) {
+  //   4 列：染色体 + 起始 + 终止 + 标注文字；Tab 行允许省略终止位置只写标注
+  function parseCentromeres(text, warnings, lineOffset) {
     var out = [];
+    var off = lineOffset || 0;
     var lines = String(text || '').split(/\r?\n/);
     for (var i = 0; i < lines.length; i++) {
       var raw = lines[i];
       var line = raw.trim();
       if (!line || line.charAt(0) === '#') continue;
-      var f = line.indexOf('\t') >= 0
-        ? line.split(/\t+/).map(function (x) { return x.trim(); }).filter(function (x) { return x !== ''; })
-        : line.split(/[\s,;]+/).filter(function (x) { return x !== ''; });
+      var f = splitFields(line);
       if (f.length < 2) {
-        warnings.push(tN('eng.cenColsBad', { n: i + 1, v: raw.slice(0, 60) }));
+        warnings.push(tN('eng.cenColsBad', { n: i + 1 + off, v: raw.slice(0, 60) }));
         continue;
       }
       var a = parseFloat(f[1]);
       if (!isFinite(a)) {
-        if (i > 0 && /pos|position|位置|着丝点/i.test(f[1] || '')) continue; // 表头
-        warnings.push(tN('eng.cenPosBad', { n: i + 1, v: raw.slice(0, 60) }));
+        if (/pos|position|位置|着丝点/i.test(f[1] || '')) continue; // 表头
+        warnings.push(tN('eng.cenPosBad', { n: i + 1 + off, v: raw.slice(0, 60) }));
         continue;
       }
       var b = a, label = '';
-      var third = f.length >= 3 ? parseFloat(f[2]) : NaN;
+      var thirdRaw = f.length >= 3 ? f[2] : '';
+      var third = parseFloat(thirdRaw);
       if (isFinite(third)) {
         b = third;
         if (f.length >= 4) label = f[3];
-      } else if (f.length >= 3) {
-        label = f[2];
+      } else {
+        label = thirdRaw || (f.length >= 4 ? f[3] : '');
       }
       if (b < a) { var t = a; a = b; b = t; }
-      out.push({ chr: f[0], start: a, end: b, mid: (a + b) / 2, label: label, line: i + 1 });
+      out.push({ chr: f[0], start: a, end: b, mid: (a + b) / 2, label: label, line: i + 1 + off });
     }
     return out;
   }
 
   // ---------------------------------------------------------------- 标签避让
+  // items 需按 y 升序。先把第一个标签推到上边界内，再依次保证间距；
+  // 若最后一个越过下边界，则从下边界倒推，确保整组标签既不越界也不重叠。
   function stackLabels(items, yMin, yMax, minGap) {
-    // items: [{y, ...}] 已按 y 升序；返回带 labelY 的数组
     var n = items.length;
+    if (n === 0) return [];
     var ys = items.map(function (it) { return Math.max(yMin, Math.min(yMax, it.y)); });
-    if (n === 0) return ys;
-    var space = yMax - yMin;
-    if (n * minGap > space) minGap = Math.max(1, space / n);
-    for (var pass = 0; pass < 4; pass++) {
-      // 自上而下推开
-      for (var i = 1; i < n; i++) {
-        if (ys[i] - ys[i - 1] < minGap) ys[i] = ys[i - 1] + minGap;
-      }
-      // 越界则整体上移
-      var over = ys[n - 1] - yMax;
-      if (over > 0) {
-        for (var j = n - 1; j >= 0; j--) {
-          ys[j] -= over;
-          if (j > 0 && ys[j] - ys[j - 1] >= minGap) break;
-        }
-      }
-      var under = yMin - ys[0];
-      if (under > 0) {
-        for (var k = 0; k < n; k++) {
-          ys[k] += under;
-          if (k < n - 1 && ys[k + 1] - ys[k] >= minGap) break;
-        }
+    var gap = Math.max(0, minGap);
+    var space = Math.max(0, yMax - yMin);
+    if (n > 1 && gap * (n - 1) > space) gap = space / (n - 1);
+    for (var i = 1; i < n; i++) {
+      if (ys[i] < ys[i - 1] + gap) ys[i] = ys[i - 1] + gap;
+    }
+    if (ys[n - 1] > yMax) {
+      ys[n - 1] = yMax;
+      for (var j = n - 2; j >= 0; j--) {
+        if (ys[j] > ys[j + 1] - gap) ys[j] = ys[j + 1] - gap;
       }
     }
     return ys;
@@ -313,14 +403,14 @@
 
   // ---------------------------------------------------------------- 主渲染
   function render(input) {
+    input = input || {};
     var warnings = [];
-    var P = {};
-    var k;
-    for (k in DEFAULTS) P[k] = DEFAULTS[k];
-    if (input.params) for (k in input.params) P[k] = input.params[k];
+    var P = normalizeParams(input.params);
 
     var genes = input.genes || [];
-    var chroms = input.chroms || [];
+    var chroms = (input.chroms || []).filter(function (c) {
+      return c && c.id != null && isFinite(c.length) && c.length > 0;
+    });
     var segments = input.segments || [];
     var segOn = String(P.show_segment) !== '0' && segments.length > 0;
     var segLabelOn = segOn && String(P.segment_label_show) !== '0';
@@ -353,58 +443,91 @@
     });
 
     var maxLen = 0;
-    chroms.forEach(function (c) { if (c.length > maxLen) maxLen = c.length; });
+    var chromLen = Object.create(null);
+    chroms.forEach(function (c) { if (c.length > maxLen) maxLen = c.length; chromLen[c.id] = c.length; });
 
-    // 按染色体分组
-    var byChr = {};
-    chroms.forEach(function (c) { byChr[c.id] = []; });
-    var orphan = 0;
+    // 按染色体分组。所有映射均使用无原型对象，染色体名即使叫 toString / constructor 也不会冲突。
+    var byChr = Object.create(null), segByChr = Object.create(null), cenByChr = Object.create(null);
+    chroms.forEach(function (c) { byChr[c.id] = []; segByChr[c.id] = []; cenByChr[c.id] = []; });
+
+    var orphan = 0, validGenes = 0;
     genes.forEach(function (g) {
-      if (byChr[g.chr]) byChr[g.chr].push(g);
-      else orphan++;
+      var arr = byChr[g.chr];
+      if (!arr) { orphan++; return; }
+      var cl = chromLen[g.chr];
+      var gs = Number(g.start), ge = Number(g.end);
+      if (!isFinite(gs) || !isFinite(ge)) { orphan++; return; }
+      if (ge < gs) { var tmpg = gs; gs = ge; ge = tmpg; }
+      if (ge <= 0 || gs >= cl) {
+        warnings.push(tN('eng.geneStartOOB', { id: g.id, chr: g.chr, s: gs, e: ge, v: cl }));
+        return;
+      }
+      var gm = (gs + ge) / 2;
+      var ng = (gs !== g.start || ge !== g.end || gm !== g.mid)
+        ? Object.assign({}, g, { start: gs, end: ge, mid: gm })
+        : g;
+      if (gs < 0 || ge > cl) {
+        warnings.push(tN('eng.geneEndOOB', { id: g.id, chr: g.chr, s: gs, e: ge, v: cl }));
+        gs = Math.max(0, gs); ge = Math.min(cl, ge);
+        ng = Object.assign({}, ng, { start: gs, end: ge, mid: (gs + ge) / 2 });
+      }
+      arr.push(ng);
+      validGenes++;
     });
     if (orphan) warnings.push(tN('eng.orphanGenes', { n: orphan }));
-    // 区段按染色体分组
-    var segByChr = {};
-    chroms.forEach(function (c) { segByChr[c.id] = []; });
+
+    // 区段按染色体分组；超出范围的区段只生成修正后的副本，绝不修改调用方传入的数据。
+    var acceptedSegments = [];
     var segOrphan = 0;
     if (segOn) {
       segments.forEach(function (sg) {
-        if (!segByChr[sg.chr]) { segOrphan++; return; }
-        var cl = 0;
-        chroms.forEach(function (c) { if (c.id === sg.chr) cl = c.length; });
-        if (sg.start >= cl) {
-          warnings.push(tN('eng.segStartOOB', { chr: sg.chr, s: sg.start, e: sg.end }));
+        var arr = segByChr[sg.chr];
+        if (!arr) { segOrphan++; return; }
+        var cl = chromLen[sg.chr];
+        var ss = Number(sg.start), se = Number(sg.end);
+        if (!isFinite(ss) || !isFinite(se)) return;
+        if (se < ss) { var tmps = ss; ss = se; se = tmps; }
+        if (se <= 0 || ss >= cl) {
+          warnings.push(tN('eng.segStartOOB', { chr: sg.chr, s: ss, e: se, v: cl }));
           return;
         }
-        if (sg.end > cl) {
-          warnings.push(tN('eng.segEndOOB', { chr: sg.chr, s: sg.start, e: sg.end, v: cl }));
-          sg.end = cl;
-          sg.mid = (sg.start + sg.end) / 2;
+        var cut = ss < 0 || se > cl;
+        if (cut) {
+          warnings.push(tN('eng.segEndOOB', { chr: sg.chr, s: ss, e: se, v: cl }));
+          ss = Math.max(0, ss); se = Math.min(cl, se);
         }
-        segByChr[sg.chr].push(sg);
+        var vsg = (ss !== sg.start || se !== sg.end)
+          ? Object.assign({}, sg, { start: ss, end: se, mid: (ss + se) / 2 })
+          : sg;
+        arr.push(vsg);
+        acceptedSegments.push(vsg);
       });
       if (segOrphan) warnings.push(tN('eng.segOrphan', { n: segOrphan }));
     }
-    // 着丝点按染色体分组
-    var cenByChr = {};
-    chroms.forEach(function (c) { cenByChr[c.id] = []; });
+
+    // 着丝点按染色体分组（同样不修改原始数据）。
     var cenOrphan = 0;
     if (cenOn) {
       centromeres.forEach(function (cn) {
-        if (!cenByChr[cn.chr]) { cenOrphan++; return; }
-        var cl = 0;
-        chroms.forEach(function (c) { if (c.id === cn.chr) cl = c.length; });
-        if (cn.start >= cl) {
-          warnings.push(tN('eng.cenStartOOB', { chr: cn.chr, p: cn.start }));
+        var arr = cenByChr[cn.chr];
+        if (!arr) { cenOrphan++; return; }
+        var cl = chromLen[cn.chr];
+        var cs = Number(cn.start), ce = Number(cn.end);
+        if (!isFinite(cs) || !isFinite(ce)) return;
+        if (ce < cs) { var tmpc = cs; cs = ce; ce = tmpc; }
+        if (ce <= 0 || cs >= cl) {
+          warnings.push(tN('eng.cenStartOOB', { chr: cn.chr, s: cs, e: ce, v: cl }));
           return;
         }
-        if (cn.end > cl) {
-          warnings.push(tN('eng.cenEndOOB', { chr: cn.chr, p: cn.end, v: cl }));
-          cn.end = cl;
-          cn.mid = (cn.start + cn.end) / 2;
+        var ccut = cs < 0 || ce > cl;
+        if (ccut) {
+          warnings.push(tN('eng.cenEndOOB', { chr: cn.chr, s: cs, e: ce, v: cl }));
+          cs = Math.max(0, cs); ce = Math.min(cl, ce);
         }
-        cenByChr[cn.chr].push(cn);
+        var vcn = (cs !== cn.start || ce !== cn.end)
+          ? Object.assign({}, cn, { start: cs, end: ce, mid: (cs + ce) / 2 })
+          : cn;
+        arr.push(vcn);
       });
       if (cenOrphan) warnings.push(tN('eng.cenOrphan', { n: cenOrphan }));
     }
@@ -489,7 +612,7 @@
     }
     layout.forEach(function (l) {
       if (!autoC && (l.w > cw + 1 || l.h > ch + 1)) {
-        warnings.push('染色体 ' + l.chr.id + ' 的内容超出单染色体容器，建议开启“自动调整容器大小”或调大容器宽高。');
+        warnings.push(tN('eng.containerOverflow', { v: l.chr.id }));
       }
     });
 
@@ -498,19 +621,11 @@
     var wmOn = !!wmText;
     var wmFs = 0, wmOp = 1, wmColor = '#e60012', wmLines = [], wmLineH = 0, wmPerH = 0;
     if (wmOn) {
-      wmFs = Math.max(10, num(input.watermark.fontSize, 24));
+      wmFs = Math.max(10, Math.min(200, num(input.watermark.fontSize, 24)));
       wmOp = Math.max(0.05, Math.min(1, num(input.watermark.opacity, 1)));
       wmColor = isNone(input.watermark.color) ? '#e60012' : input.watermark.color;
       // 按容器宽度自动折行（不缩小字号），保证水印字够大
-      var wmAvail = Math.max(60, cw - 8);
-      var wmCur = '';
-      wmLines = [];
-      for (var wi0 = 0; wi0 < wmText.length; wi0++) {
-        var wmCh = wmText.charAt(wi0);
-        if (wmCur && textWidth(wmCur + wmCh, wmFs) > wmAvail) { wmLines.push(wmCur); wmCur = ''; }
-        wmCur += wmCh;
-      }
-      if (wmCur) wmLines.push(wmCur);
+      wmLines = wrapText(wmText, Math.max(20, cw - 8), wmFs);
       wmLineH = Math.ceil(wmFs * 1.3);
       wmPerH = wmLines.length * wmLineH + 10;
       layout.forEach(function (l) { l.h += wmPerH; });
@@ -530,32 +645,38 @@
     var svgH = autoSize ? Math.max(120, pad * 2 + rows * ch + (rows - 1) * gapY) : num(P.svg_height, 800);
     var usedW = pad * 2 + cols * cw + (cols - 1) * gapX;
     if (usedW > svgW + 1 && autoSize) svgW = Math.ceil(usedW);
+    if (!autoSize) {
+      var contentH = pad * 2 + rows * ch + (rows - 1) * gapY;
+      if (contentH > svgH + 1) warnings.push(tN('eng.canvasHeightOverflow', { v: Math.ceil(contentH) }));
+      if (usedW > svgW + 1) warnings.push(tN('eng.canvasWidthOverflow', { v: Math.ceil(usedW) }));
+    }
 
     var body = [];
     var defs = [];
     var uid = 'cm' + Math.random().toString(36).slice(2, 8);
 
-    // 图例条目（去重，按首次出现顺序）
+    // 图例条目（去重，按首次出现顺序；只统计实际通过的区段，被忽略的越界区段不会出现在图例中）
     var legend = [];
     if (segLegendOn) {
-      var seenKey = {};
-      segments.forEach(function (sg) {
-        if (!segByChr[sg.chr]) return;
+      var seenKey = Object.create(null);
+      acceptedSegments.forEach(function (sg) {
         var key = sg.label + '|' + sg.color + '|' + sg.style;
         if (seenKey[key]) return;
         seenKey[key] = true;
         legend.push({ label: sg.label || (sg.chr + ':' + sg.start + '-' + sg.end), color: sg.color, style: sg.style });
       });
     }
-    var legendH = 0;
+    var legendH = 0, legendPerRow = 1;
     if (legend.length) {
-      var perRow = Math.max(1, Math.floor((svgW - pad * 2) / 160));
-      legendH = 16 + Math.ceil(legend.length / perRow) * (legFs * 1.9);
+      var legendMaxW = legFs * 1.5 + 6;
+      legend.forEach(function (it) { legendMaxW = Math.max(legendMaxW, legFs * 1.5 + 6 + textWidth(it.label, legFs)); });
+      legendPerRow = Math.max(1, Math.min(legend.length, Math.floor((svgW - pad * 2) / Math.max(120, legendMaxW + 20))));
+      legendH = 16 + Math.ceil(legend.length / legendPerRow) * (legFs * 1.9);
       svgH += legendH;
     }
 
     // 纹理定义
-    var patIds = {};
+    var patIds = Object.create(null);
     function patternFor(color, style) {
       var key = style + color;
       if (patIds[key]) return patIds[key];
@@ -723,20 +844,20 @@
         };
       });
 
-      // 分侧：左右交替，尽量平衡
+      // 分侧：仅显示方式 1 为“名称左右交替”；2/3 全部单侧，4/5 两侧分别名称 + 位置。
       var left = [], right = [];
       var avoid = String(P.label_avoid) !== '0';
       var capacity = Math.max(1, Math.floor(barLen / lineH));
-      items.forEach(function (it, i) {
-        var side = (i % 2 === 0) ? 'L' : 'R';
-        if (avoid) {
-          // 某侧已满则放到另一侧
-          if (side === 'L' && left.length >= capacity && right.length < capacity) side = 'R';
-          else if (side === 'R' && right.length >= capacity && left.length < capacity) side = 'L';
-        }
-        it.side = side;
-        (side === 'L' ? left : right).push(it);
-      });
+      if (displayType === '1') {
+        items.forEach(function (it, i) {
+          var side = (i % 2 === 0) ? 'L' : 'R';
+          if (avoid) {
+            if (side === 'L' && left.length >= capacity && right.length < capacity) side = 'R';
+            else if (side === 'R' && right.length >= capacity && left.length < capacity) side = 'L';
+          }
+          (side === 'L' ? left : right).push(it);
+        });
+      }
 
       // 左侧文字（名称或位置）
       var leftText = [], rightText = [];
@@ -747,12 +868,16 @@
           leftText.push({ it: it, text: nameLeft ? it.gene.id : posStr(it), isName: !!nameLeft });
           rightText.push({ it: it, text: nameRight ? it.gene.id : posStr(it), isName: !!nameRight });
         });
-      } else {
+      } else if (displayType === '2' || displayType === '3') {
+        // 名称全部放同侧时，每个基因都必须标注（旧实现只取交替分侧的一半，漏掉一半名称）
+        var allSide = displayType === '2' ? leftText : rightText;
+        items.forEach(function (it) { allSide.push({ it: it, text: it.gene.id, isName: true }); });
+      } else if (displayType === '1') {
         if (nameLeft) left.forEach(function (it) { leftText.push({ it: it, text: it.gene.id, isName: true }); });
         if (nameRight) right.forEach(function (it) { rightText.push({ it: it, text: it.gene.id, isName: true }); });
       }
 
-      function placeSide(list, side) {
+      function placeSide(list, side, drawLines) {
         if (!list.length) return;
         list.sort(function (a, b) { return a.it.y - b.it.y; });
         var ys = avoid ? stackLabels(list.map(function (x) { return { y: x.it.y }; }), y0 - fs * 0.4, y1 + fs * 0.4, lineH)
@@ -764,14 +889,16 @@
           var edgeX = side === 'L' ? barX : barX + L.barW;
           var dir = side === 'L' ? -1 : 1;
           var labelX = edgeX + dir * margin;
-          // 基因位置线
-          var lw = num(P.gene_line_width, 1);
-          if (String(P.gene_line_type) === '2') {
-            [x.it.ys, x.it.ye].forEach(function (yy) {
-              g.push('<line x1="' + r2(barX) + '" y1="' + r2(yy) + '" x2="' + r2(barX + L.barW) + '" y2="' + r2(yy) + '" stroke="' + esc(gene.color || P.gene_line_color) + '" stroke-width="' + lw + '"/>');
-            });
-          } else {
-            g.push('<line x1="' + r2(barX - 3 * (side === 'L' ? 1 : 0)) + '" y1="' + r2(x.it.y) + '" x2="' + r2(barX + L.barW + 3 * (side === 'R' ? 1 : 0)) + '" y2="' + r2(x.it.y) + '" stroke="' + esc(gene.color || P.gene_line_color) + '" stroke-width="' + lw + '"/>');
+          // 基因位置线：显示方式 4/5 两侧都有文字，但位置线每个基因只绘制一次
+          if (drawLines) {
+            var lw = num(P.gene_line_width, 1);
+            if (String(P.gene_line_type) === '2') {
+              [x.it.ys, x.it.ye].forEach(function (yy) {
+                g.push('<line x1="' + r2(barX) + '" y1="' + r2(yy) + '" x2="' + r2(barX + L.barW) + '" y2="' + r2(yy) + '" stroke="' + esc(gene.color || P.gene_line_color) + '" stroke-width="' + lw + '"/>');
+              });
+            } else {
+              g.push('<line x1="' + r2(barX - 3 * (side === 'L' ? 1 : 0)) + '" y1="' + r2(x.it.y) + '" x2="' + r2(barX + L.barW + 3 * (side === 'R' ? 1 : 0)) + '" y2="' + r2(x.it.y) + '" stroke="' + esc(gene.color || P.gene_line_color) + '" stroke-width="' + lw + '"/>');
+            }
           }
           // 连线
           g.push('<polyline points="' + r2(edgeX + dir * 2) + ',' + r2(x.it.y) + ' ' + r2(labelX - dir * 2) + ',' + r2(x.labelY) + '" fill="none" stroke="' + esc(P.link_polyline_color) + '" stroke-width="' + num(P.link_polyline_width, 0.8) + '"/>');
@@ -795,8 +922,8 @@
 
       if (cenG.length) g.push(cenG.join(''));
 
-      placeSide(leftText, 'L');
-      placeSide(rightText, 'R');
+      placeSide(leftText, 'L', true);
+      placeSide(rightText, 'R', !(displayType === '4' || displayType === '5'));
 
       // 区段标注文字：位于右侧标签区之外，独立一栏，避免与基因名重叠
       var anns = [];
@@ -847,7 +974,7 @@
     if (legend.length) {
       var lg = [];
       var ly0 = svgH - legendH + 8;
-      var perRow2 = Math.max(1, Math.floor((svgW - pad * 2) / 160));
+      var perRow2 = legendPerRow;
       var colW = (svgW - pad * 2) / perRow2;
       lg.push('<line x1="' + r2(pad) + '" y1="' + r2(ly0 - 4) + '" x2="' + r2(svgW - pad) + '" y2="' + r2(ly0 - 4) + '" stroke="#d1d5db" stroke-width="1"/>');
       legend.forEach(function (it, i) {
@@ -878,7 +1005,7 @@
       warnings: warnings,
       stats: {
         chromosomes: chroms.length,
-        genes: genes.length - orphan,
+        genes: validGenes,
         drawn: layout.reduce(function (a, l) { return a + l.genes.length; }, 0),
         segments: segOn ? layout.reduce(function (a, l) { return a + l.segs.length; }, 0) : 0,
         centromeres: cenOn ? layout.reduce(function (a, l) { return a + l.cens.length; }, 0) : 0,
@@ -896,7 +1023,7 @@
     var w = num(P.svg_width, 1200), h = 160;
     return '<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="' + w + '" height="' + h + '" viewBox="0 0 ' + w + ' ' + h + '">' +
       '<rect width="' + w + '" height="' + h + '" fill="#ffffff"/>' +
-      '<text x="' + w / 2 + '" y="' + h / 2 + '" text-anchor="middle" font-family="Microsoft YaHei" font-size="16" fill="#9ca3af">请在左侧输入染色体长度与基因位置数据，然后点击“绘制图谱”</text></svg>';
+      '<text x="' + w / 2 + '" y="' + h / 2 + '" text-anchor="middle" font-family="Microsoft YaHei" font-size="16" fill="#9ca3af">' + esc(t('eng.emptyHint')) + '</text></svg>';
   }
 
   // ---------------------------------------------------------------- 主题
@@ -968,6 +1095,7 @@
 
   var api = {
     DEFAULTS: DEFAULTS,
+    LIMITS: LIMITS,
     THEMES: THEMES,
     render: render,
     parseGenes: parseGenes,

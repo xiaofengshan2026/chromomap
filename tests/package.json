@@ -1,0 +1,17 @@
+{
+  "name": "chromomap-tests",
+  "private": true,
+  "version": "2.1.0",
+  "description": "Regression tests for Chromomap (not shipped in the exe)",
+  "scripts": {
+    "test": "node --test --test-concurrency=1 engine.test.cjs app.test.cjs browser-api.test.cjs server.test.cjs e2e.test.cjs",
+    "test:fast": "node --test engine.test.cjs app.test.cjs browser-api.test.cjs",
+    "lint": "cd .. && node tests/node_modules/eslint/bin/eslint.js --config eslint.config.cjs src tests"
+  },
+  "devDependencies": {
+    "eslint": "^10.17.0",
+    "globals": "^17.15.0",
+    "jsdom": "^31.3.0",
+    "playwright-core": "^1.66.0"
+  }
+}

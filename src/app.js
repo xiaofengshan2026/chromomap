@@ -180,21 +180,11 @@
 
   // 弹出捐赠提示。force=true 表示从“帮助”菜单主动打开，此时不提供“不再显示”选项
   function showDonate(force, onClose) {
-    showModal(t('dlg.donate'), donateHtml(force), null);
-    setTimeout(function () {
-      var box = $('donate-never');
-      if (box) box.addEventListener('change', function () {
-        if (box.checked) setDonateDismissed(); else storeSet(WM_KEY, '0');
-      });
-    }, 30);
-    var closed = false;
-    var fin = function () {
-      if (closed) return;
-      closed = true;
-      $('modal-cancel').removeEventListener('click', fin);
-      if (onClose) onClose();
-    };
-    $('modal-cancel').addEventListener('click', fin);
+    showModal(t('dlg.donate'), donateHtml(force), null, undefined, onClose);
+    var box = $('donate-never');
+    if (box) box.addEventListener('change', function () {
+      if (box.checked) setDonateDismissed(); else storeSet(WM_KEY, '0');
+    });
   }
 
   // 帮助 → 选项：导出时是否保存无水印版（默认带水印）
@@ -205,17 +195,15 @@
       t('opt.noWatermark') + '</label>' +
       '<p style="margin-top:12px;color:#6b7280;font-size:12px">' +
       t('opt.stateLabel') + '<b id="opt-nowm-state"></b></p>', null);
-    setTimeout(function () {
-      var box = $('opt-nowm'), st = $('opt-nowm-state');
-      if (!box) return;
-      box.checked = noWatermarkOn();
-      var upd = function () {
-        setNoWatermark(box.checked);
-        if (st) st.textContent = box.checked ? t('opt.stateOn') : t('opt.stateOff');
-      };
-      box.addEventListener('change', upd);
-      upd();
-    }, 30);
+    var box = $('opt-nowm'), st = $('opt-nowm-state');
+    if (!box) return;
+    box.checked = noWatermarkOn();
+    var upd = function () {
+      setNoWatermark(box.checked);
+      if (st) st.textContent = box.checked ? t('opt.stateOn') : t('opt.stateOff');
+    };
+    box.addEventListener('change', upd);
+    upd();
   }
 
   function allDefaults() {
@@ -223,6 +211,54 @@
     for (var k in E.DEFAULTS) d[k] = E.DEFAULTS[k];
     for (var k2 in EXTRA_DEFAULTS) d[k2] = EXTRA_DEFAULTS[k2];
     return d;
+  }
+
+  var FIELD_MAP = {};
+  GROUPS.forEach(function (grp) { grp.fields.forEach(function (f) { FIELD_MAP[f.k] = f; }); });
+  function hasOwnProp(obj, k) { return Object.prototype.hasOwnProperty.call(obj, k); }
+  function defaultFor(k) { return hasOwnProp(E.DEFAULTS, k) ? E.DEFAULTS[k] : EXTRA_DEFAULTS[k]; }
+
+  // 把来自工程文件 / 粘贴 JSON 的任意值约束到合法类型与范围，避免坏参数让绘制函数抛错。
+  function coerceParam(f, v) {
+    var def = defaultFor(f.k);
+    if (f.type === 'number') {
+      if (v === '' || v == null) return def;
+      var n = Number(v);
+      if (!isFinite(n)) return def;
+      if (f.min != null && n < f.min) n = f.min;
+      if (f.max != null && n > f.max) n = f.max;
+      return n;
+    }
+    if (f.type === 'check') {
+      if (v === true || v === 1) return f.on;
+      if (v === false || v === 0) return f.off;
+      var cv = String(v).toLowerCase();
+      if (cv === String(f.on) || cv === 'true' || cv === 'on' || cv === 'yes') return f.on;
+      if (cv === String(f.off) || cv === 'false' || cv === 'off' || cv === 'no') return f.off;
+      return def;
+    }
+    if (f.type === 'select') {
+      var sv = String(v);
+      for (var i = 0; i < f.options.length; i++) if (f.options[i][0] === sv) return sv;
+      return def;
+    }
+    if (f.type === 'color') {
+      var hv = String(v == null ? '' : v).trim();
+      if (f.allowNone && isNone(hv)) return 'none';
+      if (/^#[0-9a-f]{6}$/i.test(hv)) return hv;
+      if (/^#[0-9a-f]{3}$/i.test(hv)) return '#' + hv[1] + hv[1] + hv[2] + hv[2] + hv[3] + hv[3];
+      return def;
+    }
+    return v == null ? def : String(v);
+  }
+
+  function applyParamObject(obj) {
+    if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return 0;
+    var count = 0;
+    for (var k in FIELD_MAP) {
+      if (hasOwnProp(obj, k)) { state.params[k] = coerceParam(FIELD_MAP[k], obj[k]); count++; }
+    }
+    return count;
   }
 
   // ============================================================ 状态
@@ -363,16 +399,26 @@
   }
 
   var modalCb = null;
-  function showModal(title, html, onOk, okText) {
+  var modalOnClose = null;
+  function showModal(title, html, onOk, okText, onClose) {
     $('modal-title').textContent = title;
     $('modal-body').innerHTML = html;
     $('modal-ok').textContent = okText || t('modal.ok');
     $('modal-ok').style.display = onOk ? '' : 'none';
     $('modal-cancel').textContent = onOk ? t('modal.cancel') : t('modal.close');
     modalCb = onOk || null;
+    modalOnClose = typeof onClose === 'function' ? onClose : null;
     $('modal').hidden = false;
   }
-  function closeModal() { $('modal').hidden = true; modalCb = null; }
+  // 所有关闭路径（取消、确定、Esc）都走这里，并恰好触发一次关闭回调。
+  function closeModal() {
+    if ($('modal').hidden) return;
+    $('modal').hidden = true;
+    modalCb = null;
+    var cb = modalOnClose;
+    modalOnClose = null;
+    if (cb) cb();
+  }
   $('modal-cancel').addEventListener('click', closeModal);
   $('modal-ok').addEventListener('click', function () {
     var cb = modalCb;
@@ -394,11 +440,14 @@
 
   function buildParams() {
     var host = $('param-groups');
+    var old = host.querySelectorAll('.pgroup');
+    var oldOpen = [];
+    for (var oi = 0; oi < old.length; oi++) oldOpen[oi] = old[oi].open;
     host.innerHTML = '';
     GROUPS.forEach(function (grp, gi) {
       var d = document.createElement('details');
       d.className = 'pgroup';
-      if (gi < 4) d.open = true;
+      d.open = gi < oldOpen.length ? oldOpen[gi] : gi < 4;
       var sum = document.createElement('summary');
       sum.textContent = t(grp.title);
       d.appendChild(sum);
@@ -414,7 +463,11 @@
     var row = document.createElement('div');
     row.className = 'prow';
     row.dataset.key = f.k;
-    row.dataset.search = (f.label + ' ' + f.k + ' ' + (f.desc || '')).toLowerCase();
+    // 搜索命中要使用用户看到的翻译文案（如“字体”“宽度”“font”），而不是内部 key。
+    var searchParts = [t(f.label), f.k];
+    if (f.desc) searchParts.push(t(f.desc));
+    if (f.options) f.options.forEach(function (o) { searchParts.push(t(o[1]), o[0]); });
+    row.dataset.search = searchParts.join(' ').toLowerCase();
 
     var lab = document.createElement('label');
     lab.textContent = t(f.label);
@@ -425,7 +478,6 @@
     ctl.className = 'ctl';
     row.appendChild(ctl);
 
-    var ctrls = [];
     var sync;
 
     if (f.type === 'check') {
@@ -438,7 +490,6 @@
         scheduleDraw();
       });
       sync = function () { cb.checked = String(state.params[f.k]) === String(f.on); };
-      ctrls.push(cb);
     } else if (f.type === 'select') {
       var sel = document.createElement('select');
       f.options.forEach(function (o) {
@@ -451,7 +502,6 @@
         state.params[f.k] = sel.value; markChanged(row, f.k); scheduleDraw();
       });
       sync = function () { sel.value = String(state.params[f.k]); };
-      ctrls.push(sel);
     } else if (f.type === 'color') {
       var ci = document.createElement('input');
       ci.type = 'color';
@@ -482,7 +532,6 @@
         ci.value = normHex(v);
         if (noneBox) { noneBox.checked = none; ci.disabled = none; }
       };
-      ctrls.push(ci);
     } else {
       var inp = document.createElement('input');
       inp.type = f.type === 'number' ? 'number' : 'text';
@@ -498,16 +547,19 @@
         if (f.type === 'number') {
           var n = parseFloat(v);
           if (!isFinite(n)) return;
+          if (f.min != null && n < f.min) n = Number(f.min);
+          if (f.max != null && n > f.max) n = Number(f.max);
+          if (state.params[f.k] === n) return;
           state.params[f.k] = n;
         } else {
+          if (state.params[f.k] === v) return;
           state.params[f.k] = v;
         }
         markChanged(row, f.k); scheduleDraw();
       };
       inp.addEventListener('input', handler);
-      inp.addEventListener('change', handler);
+      inp.addEventListener('change', function () { handler(); sync(); });
       sync = function () { inp.value = state.params[f.k]; };
-      ctrls.push(inp);
     }
 
     var rs = document.createElement('button');
@@ -524,7 +576,7 @@
   }
 
   function markChanged(row, key) {
-    var def = allDefaults()[key];
+    var def = defaultFor(key);
     row.classList.toggle('changed', String(state.params[key]) !== String(def));
   }
 
@@ -536,7 +588,7 @@
     syncColorGrid();
   }
 
-  $('param-search').addEventListener('input', function () {
+  function filterParams() {
     var q = $('param-search').value.trim().toLowerCase();
     document.querySelectorAll('.pgroup').forEach(function (g) {
       var visible = 0;
@@ -548,7 +600,8 @@
       g.style.display = visible ? '' : 'none';
       if (q && visible) g.open = true;
     });
-  });
+  }
+  $('param-search').addEventListener('input', filterParams);
 
   // ============================================================ 主题
   var THEME_DESC = {
@@ -567,10 +620,10 @@
     var grid = $('theme-grid');
     grid.innerHTML = '';
     Object.keys(E.THEMES).forEach(function (key) {
-      var th = E.THEMES[key];
       var card = document.createElement('div');
       card.className = 'theme-card';
       card.dataset.theme = key;
+      if (key === state.theme) card.classList.add('active');
       card.innerHTML = '<div class="swatch" style="background:' + THEME_SWATCH[key] + '"></div>' +
         '<div class="name"></div><div class="desc"></div>';
       card.querySelector('.name').textContent = t('theme.' + key + 'Name');
@@ -635,37 +688,46 @@
     state.dirty = true;
     if (!state.auto) return;
     clearTimeout(drawTimer);
-    drawTimer = setTimeout(draw, 220);
+    drawTimer = setTimeout(function () { drawTimer = null; draw(); }, 160);
+  }
+
+  // 解析结果按“原文 + 是否有表头”缓存：调整参数、主题、缩放或导出时无需重复解析四份文本。
+  var parseCache = {};
+  function clearParseCache() { parseCache = {}; }
+  function cachedParse(name, raw, hasHeader, parseFn, warnings) {
+    var ent = parseCache[name];
+    if (!ent || ent.raw !== raw || ent.header !== hasHeader) {
+      var text = raw, offset = 0;
+      if (hasHeader) {
+        var m = /^[^\r\n]*(?:\r?\n|$)/.exec(raw);
+        if (m) { text = raw.slice(m[0].length); offset = 1; }
+      }
+      var w = [];
+      var items = parseFn(text, w, offset);
+      ent = parseCache[name] = { raw: raw, header: hasHeader, items: items, warnings: w };
+    }
+    for (var i = 0; i < ent.warnings.length; i++) warnings.push(ent.warnings[i]);
+    return ent.items;
   }
 
   function currentInput() {
     var warnings = [];
-    var geneText = $('gene_info').value;
-    var chromText = $('chrom_info').value;
-    if ($('gene_has_header').checked) {
-      geneText = geneText.split(/\r?\n/).slice(1).join('\n');
-    }
-    var genes = E.parseGenes(geneText, warnings);
-    var chroms = E.parseChroms(chromText, warnings);
-    var segText = $('seg_info').value;
-    if ($('seg_has_header').checked) {
-      segText = segText.split(/\r?\n/).slice(1).join('\n');
-    }
-    var segments = E.parseSegments(segText, warnings);
-    var cenText = $('cen_info').value;
-    if ($('cen_has_header').checked) {
-      cenText = cenText.split(/\r?\n/).slice(1).join('\n');
-    }
-    var centromeres = E.parseCentromeres(cenText, warnings);
+    var genes = cachedParse('genes', $('gene_info').value, $('gene_has_header').checked, E.parseGenes, warnings);
+    var chroms = cachedParse('chroms', $('chrom_info').value, false, E.parseChroms, warnings);
+    var segments = cachedParse('segments', $('seg_info').value, $('seg_has_header').checked, E.parseSegments, warnings);
+    var centromeres = cachedParse('centromeres', $('cen_info').value, $('cen_has_header').checked, E.parseCentromeres, warnings);
     return { genes: genes, chroms: chroms, segments: segments, centromeres: centromeres, params: state.params, warnings: warnings };
   }
 
   function draw() {
+    clearTimeout(drawTimer);
+    drawTimer = null;
     var input = currentInput();
     var res = E.render(input);
     var allWarnings = input.warnings.concat(res.warnings || []);
 
-    $('canvas').innerHTML = res.svg;
+    // 预览不需要 XML 声明；导出的 res.svg 保持带声明、可独立打开。
+    $('canvas').innerHTML = res.svg.replace(/^<\?xml[^>]*\?>\s*/, '');
     res.input = input;
     state.lastResult = res;
     state.dirty = false;
@@ -679,12 +741,12 @@
     var st = res.stats || {};
     var html = '';
     if (st.chromosomes) {
-      html += '<span class="pill">' + t('stats.chromosomes').replace('{v}', '<b>' + st.chromosomes + '</b>') + '</span>' +
-        '<span class="pill">' + t('stats.drawn').replace('{v}', '<b>' + st.drawn + '</b>') + '</span>' +
-        (st.segments ? '<span class="pill">' + t('stats.segments').replace('{v}', '<b>' + st.segments + '</b>') + '</span>' : '') +
-        (st.centromeres ? '<span class="pill">' + t('stats.centromeres').replace('{v}', '<b>' + st.centromeres + '</b>') + '</span>' : '') +
-        '<span class="pill">' + tN('stats.layout', { c: st.columns, r: st.rows }).replace('{c}', '<b>' + st.columns + '</b>').replace('{r}', '<b>' + st.rows + '</b>') + '</span>' +
-        '<span class="pill">' + tN('stats.canvas', { w: res.width, h: res.height }).replace('{w}', '<b>' + res.width + '</b>').replace('{h}', '<b>' + res.height + '</b>') + '</span>';
+      html += '<span class="pill">' + tN('stats.chromosomes', { v: '<b>' + st.chromosomes + '</b>' }) + '</span>' +
+        '<span class="pill">' + tN('stats.drawn', { v: '<b>' + st.drawn + '</b>' }) + '</span>' +
+        (st.segments ? '<span class="pill">' + tN('stats.segments', { v: '<b>' + st.segments + '</b>' }) + '</span>' : '') +
+        (st.centromeres ? '<span class="pill">' + tN('stats.centromeres', { v: '<b>' + st.centromeres + '</b>' }) + '</span>' : '') +
+        '<span class="pill">' + tN('stats.layout', { c: '<b>' + st.columns + '</b>', r: '<b>' + st.rows + '</b>' }) + '</span>' +
+        '<span class="pill">' + tN('stats.canvas', { w: '<b>' + res.width + '</b>', h: '<b>' + res.height + '</b>' }) + '</span>';
     }
     $('stats').innerHTML = html;
 
@@ -706,12 +768,36 @@
   }
 
   // ============================================================ 缩放与拖动
+  // 用“缩放后的 stage 尺寸”参与滚动布局，而不是只对 canvas 做 transform；
+  // 否则放大后滚动范围不增长，边缘会被永久裁切，适应窗口后还会残留滚动条。
   function applyZoom() {
-    var c = $('canvas');
+    var c = $('canvas'), stage = $('canvas-stage'), res = state.lastResult;
+    if (res) {
+      c.style.width = res.width + 'px';
+      c.style.height = res.height + 'px';
+      stage.style.width = (res.width * state.zoom) + 'px';
+      stage.style.height = (res.height * state.zoom) + 'px';
+    }
     c.style.transform = 'scale(' + state.zoom + ')';
     $('zoom-label').textContent = Math.round(state.zoom * 100) + '%';
   }
-  function setZoom(z) { state.zoom = Math.max(0.05, Math.min(8, z)); applyZoom(); }
+  function setZoom(z) {
+    z = Math.max(0.05, Math.min(8, z));
+    if (Math.abs(z - state.zoom) < 0.00001) return;
+    var wrap = $('canvas-wrap'), stage = $('canvas-stage'), res = state.lastResult;
+    var have = !!(res && stage.offsetWidth > 0 && stage.offsetHeight > 0);
+    var rx = 0.5, ry = 0.5;
+    if (have) {
+      rx = (wrap.scrollLeft + wrap.clientWidth / 2 - stage.offsetLeft) / stage.offsetWidth;
+      ry = (wrap.scrollTop + wrap.clientHeight / 2 - stage.offsetTop) / stage.offsetHeight;
+    }
+    state.zoom = z;
+    applyZoom();
+    if (have) {
+      wrap.scrollLeft = Math.max(0, Math.round(stage.offsetLeft + rx * stage.offsetWidth - wrap.clientWidth / 2));
+      wrap.scrollTop = Math.max(0, Math.round(stage.offsetTop + ry * stage.offsetHeight - wrap.clientHeight / 2));
+    }
+  }
   function fitZoom() {
     var wrap = $('canvas-wrap');
     var res = state.lastResult;
@@ -720,6 +806,8 @@
     var availH = wrap.clientHeight - 60;
     if (availW <= 0 || availH <= 0) return;
     setZoom(Math.min(availW / res.width, availH / res.height, 3));
+    wrap.scrollLeft = 0;
+    wrap.scrollTop = 0;
   }
 
   $('btn-zoom-in').addEventListener('click', function () { setZoom(state.zoom * 1.2); });
@@ -729,17 +817,20 @@
   (function pan() {
     var wrap = $('canvas-wrap');
     var down = null;
+    var stopPan = function () { down = null; wrap.classList.remove('dragging'); };
     wrap.addEventListener('mousedown', function (e) {
       if (e.button !== 0) return;
       down = { x: e.clientX, y: e.clientY, sl: wrap.scrollLeft, st: wrap.scrollTop };
       wrap.classList.add('dragging');
+      if (e.target !== wrap) e.preventDefault();
     });
     window.addEventListener('mousemove', function (e) {
       if (!down) return;
       wrap.scrollLeft = down.sl - (e.clientX - down.x);
       wrap.scrollTop = down.st - (e.clientY - down.y);
     });
-    window.addEventListener('mouseup', function () { down = null; wrap.classList.remove('dragging'); });
+    window.addEventListener('mouseup', stopPan);
+    window.addEventListener('blur', stopPan);
     wrap.addEventListener('wheel', function (e) {
       if (!e.ctrlKey) return;
       e.preventDefault();
@@ -764,8 +855,8 @@
         $(kind).value = r.data;
         draw();
         toast(tN('toast.imported', { v: p.split(/[\\/]/).pop() }));
-      });
-    });
+      }).catch(function (err) { toast(tN('toast.readFail', { v: errText(err) }), true); });
+    }).catch(function (err) { toast(tN('toast.readFail', { v: errText(err) }), true); });
   }
 
   function sheetToText(ws) {
@@ -775,62 +866,93 @@
       .join('\n');
   }
 
+  // Excel 组件（约 880KB）不再阻塞页面首屏；只有点模板 / Excel 导入时才加载，并在悬停时预取。
+  var xlsxPromise = null;
+  function ensureXlsx() {
+    if (window.XLSX) return Promise.resolve(window.XLSX);
+    if (!xlsxPromise) {
+      xlsxPromise = new Promise(function (resolve, reject) {
+        var sc = document.createElement('script');
+        sc.src = 'xlsx.full.min.js';
+        sc.onload = function () {
+          if (window.XLSX) resolve(window.XLSX);
+          else { xlsxPromise = null; reject(new Error('XLSX missing')); }
+        };
+        sc.onerror = function () {
+          xlsxPromise = null;
+          if (sc.parentNode) sc.parentNode.removeChild(sc);
+          reject(new Error('script load failed'));
+        };
+        document.head.appendChild(sc);
+      });
+    }
+    return xlsxPromise;
+  }
+  function errText(err) { return err && err.message ? err.message : String(err); }
+
   function importXlsx(mode) {
     pickFile([{ name: t('dlg.excelFiles'), extensions: ['xlsx', 'xls', 'csv'] }, { name: t('dlg.allFiles'), extensions: ['*'] }])
       .then(function (p) {
         if (!p) return;
         api.readBase64(p).then(function (r) {
           if (!r.ok) return toast(tN('toast.readFail', { v: r.error }), true);
-          var wb;
-          try { wb = XLSX.read(r.data, { type: 'base64' }); }
-          catch (err) { return toast(tN('toast.parseFail', { v: err.message }), true); }
+          ensureXlsx().then(function () {
+            var wb;
+            try { wb = XLSX.read(r.data, { type: 'base64' }); }
+            catch (err) { return toast(tN('toast.parseFail', { v: err.message }), true); }
+            if (!wb.SheetNames || !wb.SheetNames.length) return toast(t('toast.noSheets'), true);
             if (mode === 'genes' || mode === 'chroms' || mode === 'segments' || mode === 'centromeres') {
-            var target = { genes: 'gene_info', chroms: 'chrom_info', segments: 'seg_info', centromeres: 'cen_info' }[mode];
-            var headBox = { genes: 'gene_has_header', chroms: null, segments: 'seg_has_header', centromeres: 'cen_has_header' }[mode];
-            var ws = wb.Sheets[wb.SheetNames[0]];
-            $(target).value = sheetToText(ws);
-            if (headBox) $(headBox).checked = true;
-            draw();
-            toast(tN('toast.xlsxImported', { v: wb.SheetNames[0] }));
-          } else {
-            // 自动：按工作表名称匹配；匹配不到则前两张表依次当作基因 + 染色体
-            var mapKind = function (n) {
-              n = String(n);
-              if (/基因|gene/i.test(n)) return 'gene_info';
-              if (/染色体长度|chr_length|chrom.*len/i.test(n)) return 'chrom_info';
-              if (/区段|seg/i.test(n)) return 'seg_info';
-              if (/着丝点|centromere|cen/i.test(n)) return 'cen_info';
-              return null;
-            };
-            var assigned = {};
-            var matched = 0;
-            wb.SheetNames.forEach(function (n) {
-              var k = mapKind(n);
-              if (k && !assigned[k]) { assigned[k] = n; matched++; }
-            });
-            if (!matched) {
-              if (wb.SheetNames[0]) assigned.gene_info = wb.SheetNames[0];
-              if (wb.SheetNames[1]) assigned.chrom_info = wb.SheetNames[1];
+              var target = { genes: 'gene_info', chroms: 'chrom_info', segments: 'seg_info', centromeres: 'cen_info' }[mode];
+              var headBox = { genes: 'gene_has_header', chroms: null, segments: 'seg_has_header', centromeres: 'cen_has_header' }[mode];
+              var ws = wb.Sheets[wb.SheetNames[0]];
+              if (!ws) return toast(t('toast.noSheets'), true);
+              $(target).value = sheetToText(ws);
+              if (headBox) $(headBox).checked = true;
+              draw();
+              toast(tN('toast.xlsxImported', { v: wb.SheetNames[0] }));
+            } else {
+              // 自动：按工作表名称匹配；匹配不到则前两张表依次当作基因 + 染色体
+              var mapKind = function (n) {
+                n = String(n);
+                if (/基因|gene/i.test(n)) return 'gene_info';
+                if (/染色体长度|chr_length|chrom.*len/i.test(n)) return 'chrom_info';
+                if (/区段|seg/i.test(n)) return 'seg_info';
+                if (/着丝点|centromere|cen/i.test(n)) return 'cen_info';
+                return null;
+              };
+              var assigned = {};
+              var matched = 0;
+              wb.SheetNames.forEach(function (n) {
+                var k = mapKind(n);
+                if (k && !assigned[k]) { assigned[k] = n; matched++; }
+              });
+              if (!matched) {
+                if (wb.SheetNames[0]) assigned.gene_info = wb.SheetNames[0];
+                if (wb.SheetNames[1]) assigned.chrom_info = wb.SheetNames[1];
+              }
+              var kinds = { gene_info: 'gene_has_header', chrom_info: null, seg_info: 'seg_has_header', cen_info: 'cen_has_header' };
+              var count = 0;
+              for (var kk in assigned) {
+                $(kk).value = sheetToText(wb.Sheets[assigned[kk]]);
+                if (kinds[kk]) $(kinds[kk]).checked = true;
+                count++;
+              }
+              draw();
+              if (count) toast(tN('toast.sheetsImported', { n: count }));
+              else toast(t('toast.noSheets'), true);
             }
-            var kinds = { gene_info: 'gene_has_header', chrom_info: null, seg_info: 'seg_has_header', cen_info: 'cen_has_header' };
-            var count = 0;
-            for (var kk in assigned) {
-              $(kk).value = sheetToText(wb.Sheets[assigned[kk]]);
-              if (kinds[kk]) $(kinds[kk]).checked = true;
-              count++;
-            }
-            draw();
-            toast(tN('toast.sheetsImported', { n: count }) || t('toast.noSheets'));
-          }
-        });
-      });
+          }).catch(function (err) { toast(tN('toast.xlsxLoadFail', { v: errText(err) }), true); });
+        }).catch(function (err) { toast(tN('toast.readFail', { v: errText(err) }), true); });
+      }).catch(function (err) { toast(tN('toast.readFail', { v: errText(err) }), true); });
   }
 
   function exportTemplate() {
-    api.saveDialog({
-      title: t('dlg.templateTitle'),
-      defaultPath: t('tpl.defaultName'),
-      filters: [{ name: t('dlg.excelFiles'), extensions: ['xlsx'] }]
+    ensureXlsx().then(function () {
+      return api.saveDialog({
+        title: t('dlg.templateTitle'),
+        defaultPath: t('tpl.defaultName'),
+        filters: [{ name: t('dlg.excelFiles'), extensions: ['xlsx'] }]
+      });
     }).then(function (r) {
       if (r.canceled) return;
       var wb = XLSX.utils.book_new();
@@ -860,7 +982,7 @@
         if (!w.ok) return toast(tN('toast.saveFail', { v: w.error }), true);
         toast(t('toast.templateSaved'));
       });
-    });
+    }).catch(function (err) { toast(tN('toast.xlsxLoadFail', { v: errText(err) }), true); });
   }
 
   // ============================================================ 导出
@@ -875,6 +997,7 @@
   function chooseWatermark(kind) {
     var res = currentSvg();
     if (!noWatermarkOn()) { doExport(kind, res, true); return; }
+    if (donateDismissed()) { doExport(kind, res, false); return; }
     showDonate(false, function () { doExport(kind, res, false); });
   }
 
@@ -890,9 +1013,35 @@
     });
   }
 
+  var EXPORT_FORMATS = [
+    { kind: 'svg', icon: '🖼️', ext: '.svg', name: 'fmt.svgName', desc: 'fmt.svgDesc' },
+    { kind: 'png', icon: '📷', ext: '.png', name: 'fmt.pngName', desc: 'fmt.pngDesc' },
+    { kind: 'jpg', icon: '🌄', ext: '.jpg', name: 'fmt.jpgName', desc: 'fmt.jpgDesc' },
+    { kind: 'tiff', icon: '🗂️', ext: '.tiff', name: 'fmt.tiffName', desc: 'fmt.tiffDesc' },
+    { kind: 'pdf', icon: '📄', ext: '.pdf', name: 'fmt.pdfName', desc: 'fmt.pdfDesc' }
+  ];
+
+  function showExportPicker() {
+    var cards = EXPORT_FORMATS.map(function (f) {
+      return '<button type="button" class="export-card" data-export="' + f.kind + '">' +
+        '<span class="ec-top"><span class="ec-icon" aria-hidden="true">' + f.icon + '</span><span class="ec-ext">' + f.ext + '</span></span>' +
+        '<span class="ec-name">' + t(f.name) + '</span>' +
+        '<span class="ec-desc">' + t(f.desc) + '</span></button>';
+    }).join('');
+    var note = noWatermarkOn() ? t('dlg.exportNoteClean') : t('dlg.exportNoteWm');
+    showModal(t('dlg.exportTitle'), '<div class="export-grid">' + cards + '</div><p class="export-note">' + note + '</p>', null);
+    $('modal-body').querySelectorAll('[data-export]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var kind = b.dataset.export;
+        closeModal();
+        chooseWatermark(kind);
+      });
+    });
+  }
+
   function doExport(kind, res, withWm) {
     if (kind === 'svg') return exportSvg(res, withWm);
-    if (kind === 'png') return exportPng(res, withWm);
+    if (kind === 'png' || kind === 'jpg' || kind === 'tiff') return exportRaster(kind, res, withWm);
     if (kind === 'pdf') return exportPdf(res, withWm);
   }
 
@@ -908,61 +1057,162 @@
         if (!w.ok) return toast(tN('toast.saveFail', { v: w.error }), true);
         toast(t('toast.svgSaved'));
       });
-    });
+    }).catch(function (err) { toast(tN('toast.saveFail', { v: errText(err) }), true); });
   }
 
-  function exportPng(res, withWm) {
+  var RASTER_INFO = {
+    png: { title: 'dlg.pngTitle', files: 'dlg.pngFiles', extensions: ['png'], name: 'chromosome_map.png', saved: 'toast.pngSaved' },
+    jpg: { title: 'dlg.jpgTitle', files: 'dlg.jpgFiles', extensions: ['jpg', 'jpeg'], name: 'chromosome_map.jpg', saved: 'toast.jpgSaved' },
+    tiff: { title: 'dlg.tiffTitle', files: 'dlg.tiffFiles', extensions: ['tiff', 'tif'], name: 'chromosome_map.tiff', saved: 'toast.tiffSaved' }
+  };
+
+  function rasterSettingsHtml(kind) {
+    var scaleOpts = '';
+    [['1', 'dlg.pngOpt1'], ['2', 'dlg.pngOpt2'], ['3', 'dlg.pngOpt3'], ['4', 'dlg.pngOpt4']].forEach(function (x) {
+      scaleOpts += '<option value="' + x[0] + '"' + (x[0] === '2' ? ' selected' : '') + '>' + t(x[1]) + '</option>';
+    });
+    var html = '<div class="raster-form">' +
+      '<div class="raster-row"><label for="raster-scale">' + t('dlg.pngScale') + '</label>' +
+      '<select id="raster-scale">' + scaleOpts + '</select></div>';
+    if (kind === 'jpg') {
+      html += '<div class="raster-row"><label for="raster-quality">' + t('dlg.jpgQuality') + '</label>' +
+        '<select id="raster-quality"><option value="0.8">80%</option><option value="0.9">90%</option>' +
+        '<option value="0.95" selected>95%</option><option value="1">100%</option></select></div>';
+    }
+    html += '<p class="raster-note">' + t('dlg.' + kind + 'Note') + '</p>' +
+      '<p class="raster-size">' + t('dlg.pngSize') + '<b id="raster-size"></b></p></div>';
+    return html;
+  }
+
+  function blobToBase64(blob, cb) {
+    var fr = new FileReader();
+    fr.onload = function () {
+      var raw = String(fr.result || '');
+      var comma = raw.indexOf(',');
+      cb(comma >= 0 ? raw.slice(comma + 1) : raw);
+    };
+    fr.onerror = function () { toast(t('toast.imageFail'), true); };
+    fr.readAsDataURL(blob);
+  }
+
+  function exportRaster(kind, res, withWm) {
+    var info = RASTER_INFO[kind];
+    if (!info) return;
     res = exportResult(res || currentSvg(), withWm);
     api.saveDialog({
-      title: t('dlg.pngTitle'),
-      defaultPath: 'chromosome_map.png',
-      filters: [{ name: t('dlg.pngFiles'), extensions: ['png'] }]
+      title: t(info.title),
+      defaultPath: info.name,
+      filters: [{ name: t(info.files), extensions: info.extensions }]
     }).then(function (r) {
       if (r.canceled) return;
-      showModal(t('dlg.pngSettings'),
-        '<p>' + t('dlg.pngScale') + '</p>' +
-        '<select id="png-scale" style="width:100%;height:32px;margin-top:8px">' +
-        '<option value="1">' + t('dlg.pngOpt1') + '</option><option value="2" selected>' + t('dlg.pngOpt2') + '</option>' +
-        '<option value="3">' + t('dlg.pngOpt3') + '</option><option value="4">' + t('dlg.pngOpt4') + '</option></select>' +
-        '<p style="margin-top:12px">' + t('dlg.pngSize') + '<b id="png-size"></b></p>',
-        function () {
-          var scale = parseFloat($('png-scale').value) || 2;
-          svgToPng(res, scale, function (blob) {
-            var fr = new FileReader();
-            fr.onload = function () {
-              api.writeFile(r.filePath, fr.result, 'base64').then(function (w) {
-                if (!w.ok) return toast(tN('toast.saveFail', { v: w.error }), true);
-                toast(tN('toast.pngSaved', { w: Math.round(res.width * scale), h: Math.round(res.height * scale) }));
-              });
-            };
-            fr.readAsDataURL(blob);
+      showModal(t('dlg.rasterSettings'), rasterSettingsHtml(kind), function () {
+        var scale = parseFloat($('raster-scale').value) || 2;
+        var qualityEl = $('raster-quality');
+        var quality = qualityEl ? parseFloat(qualityEl.value) : 0.95;
+        svgToRaster(res, scale, kind, quality, function (blob) {
+          if (!blob) return;
+          blobToBase64(blob, function (b64) {
+            api.writeFile(r.filePath, b64, 'base64').then(function (w) {
+              if (!w.ok) return toast(tN('toast.saveFail', { v: w.error }), true);
+              toast(tN(info.saved, { w: Math.round(res.width * scale), h: Math.round(res.height * scale) }));
+            }).catch(function (err) { toast(tN('toast.saveFail', { v: errText(err) }), true); });
           });
-          return true;
         });
-      setTimeout(function () {
-        var s = $('png-scale');
-        if (!s) return;
-        var upd = function () { $('png-size').textContent = Math.round(res.width * parseFloat(s.value)) + ' × ' + Math.round(res.height * parseFloat(s.value)) + ' px'; };
-        s.addEventListener('change', upd); upd();
-      }, 30);
-    });
+        return true;
+      });
+      var sel = $('raster-scale'), sizeEl = $('raster-size');
+      if (sel) {
+        var upd = function () {
+          var sc = parseFloat(sel.value) || 2;
+          if (sizeEl) sizeEl.textContent = Math.round(res.width * sc) + ' × ' + Math.round(res.height * sc) + ' px';
+        };
+        sel.addEventListener('change', upd); upd();
+      }
+    }).catch(function (err) { toast(tN('toast.saveFail', { v: errText(err) }), true); });
   }
 
-  function svgToPng(res, scale, cb) {
+  // 生成真正的无损 RGB TIFF（little-endian、无压缩、单条带），不依赖外部库。
+  function encodeTiffRGB(rgba, w, h) {
+    var entries = 14;
+    var ifdOff = 8;
+    var bitsOff = ifdOff + 2 + entries * 12 + 4;
+    var xresOff = bitsOff + 6;
+    var yresOff = xresOff + 8;
+    var pixelOff = yresOff + 8;
+    var bytes = new Uint8Array(pixelOff + w * h * 3);
+    var dv = new DataView(bytes.buffer);
+    bytes[0] = 0x49; bytes[1] = 0x49; // II = little-endian
+    dv.setUint16(2, 42, true); dv.setUint32(4, ifdOff, true);
+    dv.setUint16(ifdOff, entries, true);
+    var e = ifdOff + 2;
+    function entShort(tag, val) {
+      dv.setUint16(e, tag, true); dv.setUint16(e + 2, 3, true); dv.setUint32(e + 4, 1, true);
+      dv.setUint16(e + 8, val, true); dv.setUint16(e + 10, 0, true); e += 12;
+    }
+    function entLong(tag, val) {
+      dv.setUint16(e, tag, true); dv.setUint16(e + 2, 4, true); dv.setUint32(e + 4, 1, true);
+      dv.setUint32(e + 8, val, true); e += 12;
+    }
+    function entAt(tag, type, count, off) {
+      dv.setUint16(e, tag, true); dv.setUint16(e + 2, type, true); dv.setUint32(e + 4, count, true);
+      dv.setUint32(e + 8, off, true); e += 12;
+    }
+    entLong(256, w); entLong(257, h); entAt(258, 3, 3, bitsOff); entShort(259, 1);
+    entShort(262, 2); entLong(273, pixelOff); entShort(274, 1); entShort(277, 3);
+    entLong(278, h); entLong(279, w * h * 3); entAt(282, 5, 1, xresOff); entAt(283, 5, 1, yresOff);
+    entShort(284, 1); entShort(296, 2);
+    dv.setUint32(ifdOff + 2 + entries * 12, 0, true);
+    dv.setUint16(bitsOff, 8, true); dv.setUint16(bitsOff + 2, 8, true); dv.setUint16(bitsOff + 4, 8, true);
+    dv.setUint32(xresOff, 300, true); dv.setUint32(xresOff + 4, 1, true);
+    dv.setUint32(yresOff, 300, true); dv.setUint32(yresOff + 4, 1, true);
+    for (var i = 0, j = pixelOff; i < rgba.length; i += 4, j += 3) {
+      bytes[j] = rgba[i]; bytes[j + 1] = rgba[i + 1]; bytes[j + 2] = rgba[i + 2];
+    }
+    return bytes;
+  }
+
+  function svgToRaster(res, scale, kind, quality, cb) {
+    var w = Math.max(1, Math.round(res.width * scale));
+    var h = Math.max(1, Math.round(res.height * scale));
+    var limit = kind === 'tiff' ? 60000000 : (kind === 'jpg' ? 140000000 : 268000000);
+    if (w > 32767 || h > 32767 || w * h > limit) {
+      toast(tN('toast.pngTooLarge', { w: w, h: h }), true);
+      return;
+    }
     var img = new Image();
-    var svg64 = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(res.svg);
+    var url = null;
+    var cleanup = function () { if (url) { try { URL.revokeObjectURL(url); } catch (e) {} url = null; } };
+    try {
+      url = URL.createObjectURL(new Blob([res.svg], { type: 'image/svg+xml;charset=utf-8' }));
+    } catch (e) { toast(t('toast.imageFail'), true); return; }
     img.onload = function () {
-      var cv = document.createElement('canvas');
-      cv.width = Math.round(res.width * scale);
-      cv.height = Math.round(res.height * scale);
-      var ctx = cv.getContext('2d');
-      ctx.fillStyle = (res.params && !isNone(res.params.svg_color)) ? res.params.svg_color : '#ffffff';
-      ctx.fillRect(0, 0, cv.width, cv.height);
-      ctx.drawImage(img, 0, 0, cv.width, cv.height);
-      cv.toBlob(function (b) { cb(b); }, 'image/png');
+      try {
+        var cv = document.createElement('canvas');
+        cv.width = w; cv.height = h;
+        var ctx = cv.getContext('2d');
+        if (!ctx) throw new Error('no 2d context');
+        var bg = (res.params && !isNone(res.params.svg_color)) ? res.params.svg_color : '';
+        if ((kind === 'jpg' || kind === 'tiff') && !bg) bg = '#ffffff';
+        if (bg) { ctx.fillStyle = bg; ctx.fillRect(0, 0, w, h); }
+        ctx.drawImage(img, 0, 0, w, h);
+        cleanup();
+        if (kind === 'tiff') {
+          var pixels = ctx.getImageData(0, 0, w, h).data;
+          cv.width = 0; cv.height = 0;
+          cb(new Blob([encodeTiffRGB(pixels, w, h)], { type: 'image/tiff' }));
+        } else {
+          var mime = kind === 'jpg' ? 'image/jpeg' : 'image/png';
+          var q = parseFloat(quality);
+          if (!(q > 0 && q <= 1)) q = 0.95;
+          cv.toBlob(function (b) {
+            if (!b) { toast(t('toast.imageFail'), true); return; }
+            cb(b);
+          }, mime, kind === 'jpg' ? q : undefined);
+        }
+      } catch (e) { cleanup(); toast(t('toast.imageFail'), true); }
     };
-    img.onerror = function () { toast(t('toast.pngFail'), true); };
-    img.src = svg64;
+    img.onerror = function () { cleanup(); toast(t('toast.imageFail'), true); };
+    img.src = url;
   }
 
   function exportPdf(res, withWm) {
@@ -1017,17 +1267,18 @@
           if (!r.ok) return toast(tN('toast.readFail', { v: r.error }), true);
           var d;
           try { d = JSON.parse(r.data); } catch (e) { return toast(t('toast.badProject'), true); }
-          $('gene_info').value = d.geneText || '';
-          $('chrom_info').value = d.chromText || '';
-          $('gene_has_header').checked = !!d.geneHasHeader;
-          $('seg_info').value = d.segText || '';
-          $('seg_has_header').checked = !!d.segHasHeader;
-          $('cen_info').value = d.cenText || '';
-          $('cen_has_header').checked = !!d.cenHasHeader;
+          if (!d || typeof d !== 'object' || Array.isArray(d)) return toast(t('toast.badProject'), true);
+          $('gene_info').value = typeof d.geneText === 'string' ? d.geneText : '';
+          $('chrom_info').value = typeof d.chromText === 'string' ? d.chromText : '';
+          $('gene_has_header').checked = d.geneHasHeader === true;
+          $('seg_info').value = typeof d.segText === 'string' ? d.segText : '';
+          $('seg_has_header').checked = d.segHasHeader === true;
+          $('cen_info').value = typeof d.cenText === 'string' ? d.cenText : '';
+          $('cen_has_header').checked = d.cenHasHeader === true;
           var base = allDefaults();
           for (var k in base) state.params[k] = base[k];
-          if (d.params) for (var k2 in d.params) state.params[k2] = d.params[k2];
-          state.theme = d.theme || 'modern';
+          applyParamObject(d.params);
+          state.theme = hasOwnProp(E.THEMES, d.theme) ? d.theme : 'modern';
           document.querySelectorAll('.theme-card').forEach(function (c) {
             c.classList.toggle('active', c.dataset.theme === state.theme);
           });
@@ -1035,31 +1286,27 @@
           draw();
           toast(t('toast.projectOpened'));
         });
-      });
+      }).catch(function (err) { toast(tN('toast.readFail', { v: err && err.message ? err.message : String(err) }), true); });
   }
 
   // ============================================================ 帮助
-  var HELP_HTML =
-    t('help.flow') +
-    t('help.shortcuts') +
-    t('help.preview') +
-    t('help.export') +
-    t('help.donate');
-
-  var FORMAT_HTML =
-    t('help.genesH') + t('help.genesPre') +
-    t('help.chromsH') + t('help.chromsPre') +
-    '<p>' + t('help.sepHint') + '</p>' +
-    t('help.segH') + t('help.segPre') +
-    t('help.segStyles') +
-    t('help.segNote') +
-    t('help.cenH') + t('help.cenPre') +
-    t('help.cenNote') +
-    t('help.xlsx');
+  // 这些内容随语言动态生成；旧实现只在脚本加载时生成一次，切语言后会残留旧语言。
+  function helpHtml() {
+    return t('help.flow') + t('help.shortcuts') + t('help.preview') + t('help.export') + t('help.donate');
+  }
+  function formatHtml() {
+    return t('help.genesH') + t('help.genesPre') +
+      t('help.chromsH') + t('help.chromsPre') +
+      '<p>' + t('help.sepHint') + '</p>' +
+      t('help.segH') + t('help.segPre') +
+      t('help.segStyles') + t('help.segNote') +
+      t('help.cenH') + t('help.cenPre') + t('help.cenNote') +
+      t('help.xlsx');
+  }
 
   function aboutHtml() {
     return t('about.title') + t('about.body') +
-      '<p style="color:#6b7280;font-size:12px">' + (i18nLang === 'en' ? 'Version ' : '版本 ') + (state.appVersion || '1.0.0') + '</p>';
+      '<p style="color:#6b7280;font-size:12px">' + (i18nLang === 'en' ? 'Version ' : '版本 ') + (state.appVersion || '2.1.0') + '</p>';
   }
 
   // ============================================================ 事件绑定
@@ -1089,12 +1336,17 @@
       state.auto = !state.auto;
       $('auto-state').textContent = state.auto ? t('auto.on') : t('auto.off');
       if (state.auto) draw();
+      else { clearTimeout(drawTimer); drawTimer = null; }
     });
-    $('btn-svg').addEventListener('click', function () { chooseWatermark('svg'); });
-    $('btn-png').addEventListener('click', function () { chooseWatermark('png'); });
-    $('btn-pdf').addEventListener('click', function () { chooseWatermark('pdf'); });
+    $('btn-export').addEventListener('click', showExportPicker);
     $('btn-template').addEventListener('click', exportTemplate);
+    document.querySelectorAll('#btn-template, [data-act^="xlsx-"]').forEach(function (b) {
+      var warm = function () { ensureXlsx().catch(function () {}); };
+      b.addEventListener('pointerenter', warm);
+      b.addEventListener('focus', warm);
+    });
     $('btn-import').addEventListener('click', function () {
+      ensureXlsx().catch(function () {});
       showModal(t('dlg.importData'), '<p>' + t('dlg.importIntro') + '</p>' +
         '<div style="display:flex;flex-direction:column;gap:8px;margin-top:10px">' +
         '<button class="btn" data-imp="xlsx">' + t('dlg.importExcel') + '</button>' +
@@ -1155,19 +1407,30 @@
       syncAllParams(); draw(); toast(t('toast.paramsReset'));
     });
     $('btn-copy-params').addEventListener('click', function () {
-      require_clip(JSON.stringify(state.params, null, 2));
-      showModal(t('dlg.paramJson'), '<textarea id="param-json" readonly>' + escHtml(JSON.stringify(state.params, null, 2)) + '</textarea>', null);
-      var ta = $('param-json'); ta.select();
-      try { document.execCommand('copy'); toast(t('toast.paramsCopied')); } catch (e) {}
+      var txt = JSON.stringify(state.params, null, 2);
+      showModal(t('dlg.paramJson'), '<textarea id="param-json" readonly>' + escHtml(txt) + '</textarea>', null);
+      var ta = $('param-json');
+      ta.select();
+      var done = function () { toast(t('toast.paramsCopied')); };
+      var fallback = function () {
+        try { if (document.execCommand('copy')) { done(); return; } } catch (e) {}
+        toast(t('toast.copyFail'), true);
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(txt).then(done, fallback);
+      } else fallback();
     });
     $('btn-paste-params').addEventListener('click', function () {
       showModal(t('dlg.pasteParams'), '<textarea id="param-json" placeholder="' + t('dlg.pasteParamsPh') + '"></textarea>', function () {
-        try {
-          var obj = JSON.parse($('param-json').value);
-          for (var k in obj) if (k in state.params) state.params[k] = obj[k];
-          syncAllParams(); draw(); toast(t('toast.paramsApplied'));
-          return true;
-        } catch (e) { toast(tN('toast.jsonFail', { v: e.message }), true); return false; }
+        var obj;
+        try { obj = JSON.parse($('param-json').value); }
+        catch (e) { toast(tN('toast.jsonFail', { v: e.message }), true); return false; }
+        if (!obj || typeof obj !== 'object' || Array.isArray(obj) || !applyParamObject(obj)) {
+          toast(t('toast.paramsInvalid'), true);
+          return false;
+        }
+        syncAllParams(); draw(); toast(t('toast.paramsApplied'));
+        return true;
       });
     });
 
@@ -1186,8 +1449,8 @@
         b.addEventListener('click', function () {
           var a = b.dataset.hlp;
           closeModal();
-          if (a === 'help') showModal(t('dlg.helpTitle'), HELP_HTML, null);
-          else if (a === 'help-format') showModal(t('dlg.formatTitle'), FORMAT_HTML, null);
+          if (a === 'help') showModal(t('dlg.helpTitle'), helpHtml(), null);
+          else if (a === 'help-format') showModal(t('dlg.formatTitle'), formatHtml(), null);
           else if (a === 'options') showOptions();
           else if (a === 'donate') showDonate(true);
           else showModal(t('dlg.about'), aboutHtml(), null);
@@ -1207,15 +1470,18 @@
         case 'export-template': exportTemplate(); break;
         case 'save-project': saveProject(); break;
         case 'open-project': openProject(); break;
+        case 'export-picker': showExportPicker(); break;
         case 'export-svg': chooseWatermark('svg'); break;
         case 'export-png': chooseWatermark('png'); break;
+        case 'export-jpg': chooseWatermark('jpg'); break;
+        case 'export-tiff': chooseWatermark('tiff'); break;
         case 'export-pdf': chooseWatermark('pdf'); break;
         case 'draw': draw(); break;
         case 'fit': fitZoom(); break;
         case 'zoom-in': setZoom(state.zoom * 1.2); break;
         case 'zoom-out': setZoom(state.zoom / 1.2); break;
-        case 'help': showModal(t('dlg.helpTitle'), HELP_HTML, null); break;
-        case 'help-format': showModal(t('dlg.formatTitle'), FORMAT_HTML, null); break;
+        case 'help': showModal(t('dlg.helpTitle'), helpHtml(), null); break;
+        case 'help-format': showModal(t('dlg.formatTitle'), formatHtml(), null); break;
         case 'options': showOptions(); break;
         case 'donate': showDonate(true); break;
         case 'about': showModal(t('dlg.about'), aboutHtml(), null); break;
@@ -1227,16 +1493,14 @@
     window.addEventListener('keydown', function (e) {
       if (e.key === 'Escape' && !$('modal').hidden) closeModal();
     });
-    window.addEventListener('resize', function () { /* 保持当前缩放 */ });
   }
 
-  function require_clip() { /* 占位：复制由 execCommand 完成 */ }
   function escHtml(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
 
   function pasteInto(id) {
     if (navigator.clipboard && navigator.clipboard.readText) {
-      navigator.clipboard.readText().then(function (t) {
-        $(id).value = t; draw(); toast(t('toast.pasted'));
+      navigator.clipboard.readText().then(function (txt) {
+        $(id).value = txt; draw(); toast(t('toast.pasted'));
       }).catch(function () { toast(t('toast.clipFail'), true); });
     } else {
       toast(t('toast.manualPaste'), true);
@@ -1253,7 +1517,8 @@
       setLang(i18nLang === 'zh' ? 'en' : 'zh');
     });
     document.addEventListener('langchange', function () {
-      buildParams(); syncAllParams(); draw();
+      clearParseCache();
+      buildParams(); syncAllParams(); buildThemes(); buildColorGrid(); filterParams(); draw();
       $('auto-state').textContent = state.auto ? t('auto.on') : t('auto.off');
     });
     try {
@@ -1280,7 +1545,8 @@
     $('cen_info').value = DEMO_CENTROMERES;
     $('cen_has_header').checked = false;
     draw();
-    setTimeout(fitZoom, 60);
+    if (window.requestAnimationFrame) window.requestAnimationFrame(fitZoom);
+    else setTimeout(fitZoom, 60);
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);

@@ -3,6 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <title>染色体图谱绘制器</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -17,9 +19,9 @@
       <line x1="14" y1="16" x2="18" y2="16" stroke="#67e8f9" stroke-width="1.5"/>
       <line x1="23" y1="20" x2="29" y2="20" stroke="#a5b4fc" stroke-width="1.5"/>
     </svg>
-    <div>
+    <div class="brand-text">
       <h1 data-i18n="app.title">染色体图谱绘制器</h1>
-      <p data-i18n="app.subtitle">区段标注 · 主题配色 · SVG / PNG / PDF 导出</p>
+      <p data-i18n="app.subtitle">区段标注 · 主题配色 · SVG / PNG / JPG / TIFF / PDF 导出</p>
     </div>
   </div>
 
@@ -38,19 +40,17 @@
       <span class="ico">⚡</span><span class="lbl" data-i18n="btn.auto">自动绘制：</span><b id="auto-state" data-i18n="auto.on">开</b>
     </button>
     <span class="sep"></span>
-    <button class="btn" id="btn-svg"><span class="ico">🖼️</span><span class="lbl">SVG</span></button>
-    <button class="btn" id="btn-png"><span class="ico">📷</span><span class="lbl">PNG</span></button>
-    <button class="btn" id="btn-pdf"><span class="ico">📄</span><span class="lbl">PDF</span></button>
+    <button class="btn export-btn" id="btn-export" data-i18n-title="tip.export" title="导出图谱（Ctrl+E）" aria-haspopup="dialog">
+      <span class="ico">📤</span><span class="lbl" data-i18n="btn.export">导出图谱</span><span class="chev">▾</span>
+    </button>
     <span class="sep"></span>
     <button class="btn ghost" id="btn-project" data-i18n-title="tip.project" title="保存 / 打开工程文件">
       <span class="lbl" data-i18n="btn.project">工程</span>
     </button>
-    <span class="sep"></span>
     <button class="btn ghost" id="btn-help" data-i18n-title="tip.help" title="使用说明 / 数据格式">
       <span class="lbl" data-i18n="btn.help">帮助</span>
     </button>
-    <span class="sep"></span>
-    <button class="btn ghost" id="btn-lang" title="切换语言 / Switch language">
+    <button class="btn ghost lang-btn" id="btn-lang" title="切换语言 / Switch language">
       <span class="lbl" data-i18n="btn.lang">English</span>
     </button>
   </div>
@@ -201,7 +201,9 @@
       </div>
     </div>
     <div class="canvas-wrap" id="canvas-wrap">
-      <div class="canvas" id="canvas"></div>
+      <div class="canvas-stage" id="canvas-stage">
+        <div class="canvas" id="canvas"></div>
+      </div>
     </div>
     <div class="tipbar" id="tipbar" data-i18n="tipbar">提示：右键点击图谱可另存为 SVG；在预览区滚轮可缩放，按住可拖动。</div>
   </section>
@@ -221,7 +223,6 @@
 
 <div class="toast" id="toast" hidden></div>
 
-<script src="xlsx.full.min.js"></script>
 <script src="i18n.js"></script>
 <script src="engine.js"></script>
 <script src="browser-api.js"></script>
